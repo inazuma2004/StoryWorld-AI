@@ -81,10 +81,11 @@ se réinitialise chaque nuit.
 
 ## 6. Reste à faire (hors code)
 
-1. Pour une capacité de diffusion fiable : renseigner
-   `STORYWORLD_CLOUDFLARE_ACCOUNT_ID` et `STORYWORLD_CLOUDFLARE_API_TOKEN`
-   (gratuit). Le provider est testé hors ligne, pas encore avec un vrai compte.
-   La démo a été régénérée le 2026-11-15 en FLUX (4 cases Kontext, cohérence
+1. Cloudflare Workers AI configuré et testé en réel le 2026-11-15 : BD complète
+   de 4 cases en 53 s, toutes en FLUX.2 klein avec les portraits en référence
+   (personnages identiques d'une case à l'autre). Le jeton doit avoir la
+   permission « Workers AI » (le modèle « Edit Cloudflare Workers » ne suffit
+   pas). Quota : 10 000 neurons par jour, remis à zéro à 00:00 UTC. La démo a été régénérée le 2026-11-15 en FLUX (4 cases Kontext, cohérence
    des personnages vérifiée à l'œil).
 2. Grille d'évaluation : pré-évaluation IA faite (EVALUATION.md §4.1) ; les
    notes humaines (§4.2) restent à recueillir auprès de 2 ou 3 évaluateurs.

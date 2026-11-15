@@ -170,6 +170,8 @@ pleins peuvent renvoyer 503 (forte demande).
   Le jeton vient de `Authorization: Bearer` ou de `?access_token=` (liens PDF,
   ZIP, trame ouverts par le navigateur). `/media/*` reste public (noms en hash).
   Les tests passent par la fixture `client`, déjà connectée.
+- Cloudflare : FLUX.1 schnell refuse le champ `seed` (HTTP 400) ; seul klein
+  le reçoit. Un jeton sans permission « Workers AI » renvoie 401 « Authentication error ».
 - `palette_vae` et `screentone_gan` importent torch : les importer à
   l'intérieur des fonctions côté API pour garder un démarrage rapide.
 - `gemini-svg` fait une auto-critique par vision (jusqu'à 2 redessins sous 7/10, relances sur 429/503) :

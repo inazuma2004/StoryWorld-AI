@@ -42,7 +42,7 @@ def test_portrait_par_schnell_en_json():
     request = calls[0]
     assert str(request.url).endswith("/accounts/acc/ai/run/@cf/black-forest-labs/flux-1-schnell")
     assert request.headers["authorization"] == "Bearer tok"
-    assert json.loads(request.content) == {"prompt": "a girl", "steps": 8, "seed": 7}
+    assert json.loads(request.content) == {"prompt": "a girl", "steps": 8}
 
 
 def test_case_par_klein_avec_references_reduites():

@@ -61,11 +61,12 @@ class CloudflareFluxImageProvider:
 
     def _schnell(self, prompt: str, seed: int) -> bytes:
         image = self._post(
-            SCHNELL, json={"prompt": prompt[:2048], "steps": self.schnell_steps, "seed": seed}
+            # Le schéma Workers AI de schnell refuse « seed » (HTTP 400, testé en réel).
+            SCHNELL, json={"prompt": prompt[:2048], "steps": self.schnell_steps}
         )
         self.last_meta = {
             "model": "FLUX.1-schnell", "mode": "texte→image", "steps": self.schnell_steps,
-            "seed": seed, "hote": "Cloudflare Workers AI",
+            "hote": "Cloudflare Workers AI",
         }
         return image
 
