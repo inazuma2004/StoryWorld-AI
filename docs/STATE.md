@@ -19,6 +19,9 @@ non fonctionnels, livrables) : voir [CONFORMITE.md](CONFORMITE.md).
 - Démo pré-générée réelle, filtre de sécurité, quota d'images par projet.
 - Laboratoire VAE / DCGAN / diffusion avec courbes et métrique de mode collapse.
 - Évaluation automatisée et rapport.
+- Comptes utilisateurs (15 novembre) : inscription, connexion, bibliothèque
+  personnelle, migration automatique des anciennes bases.
+- Qualité constante (15 novembre) : plus de secours SVG dans la chaîne `auto`.
 - **Diffusion, VAE et GAN dans la génération** (14 novembre) : cases et
   portraits par diffusion FLUX.1 (schnell et Kontext, portrait en entrée),
   palette de chaque BD par un VAE maison (carte latente 2D dans l'inspecteur),
@@ -61,7 +64,7 @@ se réinitialise chaque nuit.
 | Blocage | Détail | Contournement |
 |---|---|---|
 | Quota images Gemini | 429 sur les modèles image natifs (free tier) | diffusion FLUX (`auto`) |
-| Quota ZeroGPU (FLUX) | ≈ 8 cases Kontext par jour avec le token gratuit, puis quelques-unes en anonyme | secours Gemini SVG automatique ; compte HF PRO pour plus |
+| Quota ZeroGPU (FLUX) | ≈ 8 cases Kontext par jour avec le token gratuit, puis quelques-unes en anonyme | la case attend (« Réimprimer ») ; Cloudflare ou HF PRO pour plus |
 | HF Inference Providers | 402 : plus de crédits gratuits pour les comptes gratuits | Spaces officiels FLUX via Gradio |
 | Pollinations anonyme | 1 image / 45 s, modèle photoréaliste avec filigrane | non utilisé |
 | Modèles flash pleins | 503 « high demand » | chaîne flash-lite de secours |

@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
@@ -43,6 +43,7 @@ from storyworld.services.exporter import Exporter
 from storyworld.services.prompt_builder import build_review_prompt
 from storyworld.services.story_generator import StoryGenerator
 from storyworld.storage import Repository, create_session_factory
+from storyworld.storage.passwords import hash_password, verify_password
 
 app = FastAPI(title="StoryWorld AI API", version="0.1.0")
 
@@ -69,11 +70,46 @@ def get_settings() -> Settings:
     return _settings
 
 
-def get_repository(settings: Annotated[Settings, Depends(get_settings)]) -> Repository:
+def get_base_repository(settings: Annotated[Settings, Depends(get_settings)]) -> Repository:
+    """Base complète, sans filtre de propriétaire (comptes et sessions)."""
     db_path = settings.data_dir / "api.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
     session_factory = create_session_factory(db_path)
     return Repository(session_factory)
+
+
+BaseRepo = Annotated[Repository, Depends(get_base_repository)]
+
+
+def _token(request: Request) -> str | None:
+    """Jeton de l'en-tête ``Authorization: Bearer`` ou du paramètre ``access_token``.
+
+    Le paramètre sert aux liens que le navigateur ouvre seul (PDF, ZIP, trame).
+    """
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip() or None
+    return request.query_params.get("access_token") or None
+
+
+def current_user(request: Request, base: BaseRepo) -> dict:
+    token = _token(request)
+    user = base.user_for_token(token) if token else None
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Connexion requise.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+CurrentUser = Annotated[dict, Depends(current_user)]
+
+
+def get_repository(user: CurrentUser, base: BaseRepo) -> Repository:
+    """Repository limité aux projets de l'utilisateur connecté."""
+    return base.for_owner(user["id"])
 
 
 # ---------------------------------------------------------------------------
@@ -292,6 +328,47 @@ def _generator(settings: Settings, repo: Repository) -> StoryGenerator:
 # ---------------------------------------------------------------------------
 # Projets : bibliothèque, édition, versions
 # ---------------------------------------------------------------------------
+
+class Credentials(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=8, max_length=200)
+
+
+def _email(raw: str) -> str:
+    email = raw.strip().lower()
+    local, _, domain = email.partition("@")
+    if not local or "." not in domain or " " in email:
+        raise HTTPException(status_code=422, detail="Adresse email invalide.")
+    return email
+
+
+@app.post("/api/v1/auth/register", status_code=status.HTTP_201_CREATED)
+def register(payload: Credentials, base: BaseRepo):
+    email = _email(payload.email)
+    user_id = base.create_user(email, hash_password(payload.password))
+    if user_id is None:
+        raise HTTPException(status_code=409, detail="Un compte existe déjà avec cet email.")
+    return {"token": base.open_session(user_id), "user": {"id": user_id, "email": email}}
+
+
+@app.post("/api/v1/auth/login")
+def login(payload: Credentials, base: BaseRepo):
+    # shortcut: pas de limitation des essais ; à ajouter si l'application est exposée en ligne.
+    user = base.get_user_by_email(_email(payload.email))
+    if user is None or not verify_password(payload.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect.")
+    return {"token": base.open_session(user["id"]), "user": {"id": user["id"], "email": user["email"]}}
+
+
+@app.get("/api/v1/auth/me")
+def me(user: CurrentUser):
+    return user
+
+
+@app.post("/api/v1/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request, user: CurrentUser, base: BaseRepo):
+    base.close_session(_token(request))
+
 
 Repo = Annotated[Repository, Depends(get_repository)]
 _SAVE_LOCK = threading.Lock()
@@ -702,6 +779,7 @@ def lab_status(settings: Annotated[Settings, Depends(get_settings)], repo: Repo)
 def lab_train(
     model: Literal["vae", "dcgan"],
     settings: Annotated[Settings, Depends(get_settings)],
+    _user: CurrentUser,
     payload: LabTrainIn | None = None,
 ):
     payload = payload or LabTrainIn()

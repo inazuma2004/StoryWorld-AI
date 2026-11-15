@@ -90,6 +90,56 @@
   box-shadow: 3px 3px 0 var(--yellow);
 }
 
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.account__email {
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: var(--paper-deep);
+}
+
+/* ---------- Guichet de connexion ---------- */
+
+.auth {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 6vw, 72px) 16px;
+}
+
+.auth__card {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 420px);
+  padding: clamp(20px, 4vw, 32px);
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.auth__title {
+  font-family: var(--display);
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.auth__lead {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
 /* ---------- Espace de travail ---------- */
 
 .workspace {
@@ -1011,6 +1061,21 @@ button.cell__frame:focus-visible::before {
   padding: 6px 10px;
   background: var(--card);
   border: 2px solid var(--ink);
+}
+
+.cell__plate {
+  place-content: center;
+  gap: 8px;
+}
+
+.cell__why {
+  max-width: 28ch;
+  padding: 4px 8px;
+  background: var(--card);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ink);
 }
 
 /* Presse en marche : une bande de rouleau balaie la case. */

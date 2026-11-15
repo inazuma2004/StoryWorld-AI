@@ -1,11 +1,46 @@
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
 
+// -- Session : jeton de connexion, gardé dans le navigateur ------------------
+const TOKEN_KEY = "storyworld.token";
+let token = (() => {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+})();
+let onAuthLost = () => {};
+
+function setToken(value) {
+  token = value;
+  try {
+    if (value) localStorage.setItem(TOKEN_KEY, value);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Stockage indisponible (navigation privée) : la session dure le temps de l'onglet.
+  }
+}
+
+export const hasToken = () => Boolean(token);
+/** Appelé quand l'API refuse le jeton (expiré ou déconnecté ailleurs). */
+export const setAuthLostHandler = (handler) => {
+  onAuthLost = handler;
+};
+
+/** Les liens ouverts par le navigateur (PDF, ZIP, trame) portent le jeton en paramètre. */
+const withToken = (url) =>
+  token ? `${url}${url.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(token)}` : url;
+
 async function request(path, options = {}) {
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
-      headers: { "Content-Type": "application/json", ...options.headers },
       ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
     });
   } catch {
     throw new Error(
@@ -14,9 +49,33 @@ async function request(path, options = {}) {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
+    if (response.status === 401 && !path.startsWith("/api/v1/auth/")) {
+      setToken(null);
+      onAuthLost();
+    }
     throw new Error(formatError(body.detail, response.status));
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
+}
+
+async function authenticate(kind, email, password) {
+  const result = await request(`/api/v1/auth/${kind}`, {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  setToken(result.token);
+  return result;
+}
+
+export const login = (email, password) => authenticate("login", email, password);
+export const register = (email, password) => authenticate("register", email, password);
+export const currentUser = () => request("/api/v1/auth/me");
+export async function logout() {
+  try {
+    await request("/api/v1/auth/logout", { method: "POST" });
+  } finally {
+    setToken(null);
+  }
 }
 
 function formatError(detail, status) {
@@ -41,11 +100,11 @@ export function mediaUrl(path) {
 }
 
 export function exportPdfUrl(projectId) {
-  return `${API_BASE}/api/v1/projects/${projectId}/export/pdf`;
+  return withToken(`${API_BASE}/api/v1/projects/${projectId}/export/pdf`);
 }
 
 export function exportImagesUrl(projectId) {
-  return `${API_BASE}/api/v1/projects/${projectId}/export/images`;
+  return withToken(`${API_BASE}/api/v1/projects/${projectId}/export/images`);
 }
 
 export async function getLabStatus() {
@@ -101,10 +160,7 @@ export const generatePanel = (id, numero, newVersion = true) =>
 export const reviewProject = (id) => request(`/api/v1/projects/${id}/review`, json("POST"));
 export const loadDemo = () => request("/api/v1/demo", json("POST"));
 
-export async function deleteProject(id) {
-  const response = await fetch(`${API_BASE}/api/v1/projects/${id}`, { method: "DELETE" });
-  if (!response.ok) throw new Error(`Suppression impossible (HTTP ${response.status})`);
-}
+export const deleteProject = (id) => request(`/api/v1/projects/${id}`, { method: "DELETE" });
 
 // -- Modèles génératifs maison : VAE de palettes, DCGAN de trames -------------
 export const getEngines = () => request("/api/v1/engines");
@@ -115,5 +171,7 @@ export const rerollTrame = (id) => request(`/api/v1/projects/${id}/trame`, json(
 /** Texture DCGAN du projet ; la graine dans l'URL invalide le cache du navigateur. */
 export const trameUrl = (story, w = 512, h = 512) =>
   story?.project_id && story.trame_seed != null
-    ? `${API_BASE}/api/v1/projects/${story.project_id}/trame.png?w=${w}&h=${h}&s=${story.trame_seed}&p=${encodeURIComponent((story.palette || []).join(""))}`
+    ? withToken(
+        `${API_BASE}/api/v1/projects/${story.project_id}/trame.png?w=${w}&h=${h}&s=${story.trame_seed}&p=${encodeURIComponent((story.palette || []).join(""))}`,
+      )
     : null;

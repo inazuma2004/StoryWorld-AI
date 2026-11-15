@@ -18,8 +18,12 @@ Chaque BD est fabriquée par les trois familles de modèles du module :
 | **DCGAN de trames** (maison) | la trame d'impression de la couverture et du PDF, teintée avec la palette |
 
 Aucun blocage si un service manque : en mode `auto`, le texte passe de Gemini à
-Ollama puis à un scénario de secours, et les images de FLUX (Cloudflare si
-configuré, puis Spaces Hugging Face) à Gemini SVG.
+Ollama puis à un scénario de secours, et les images passent par FLUX (Cloudflare si
+configuré, puis Spaces Hugging Face). Sans quota FLUX, une case n'est pas
+dessinée en SVG : elle attend et se réimprime d'un clic (qualité constante).
+
+**Comptes** : chaque utilisateur crée un compte (email + mot de passe haché en
+scrypt) et ne voit que ses BD. Le premier compte créé récupère les BD existantes.
 
 ## Fonctionnalités
 
@@ -235,8 +239,8 @@ est disponible.
 
 - **Quota GPU gratuit de FLUX sur Hugging Face** (ZeroGPU) : chaque appel réserve
   90 s de GPU ; un compte gratuit en obtient quelques minutes par jour (≈ 8 cases
-  Kontext), puis le quota anonyme prend le relais. Au-delà, les cases passent
-  automatiquement par Gemini SVG. Pour une vraie capacité gratuite, renseigner
+  Kontext), puis le quota anonyme prend le relais. Au-delà, les cases attendent
+  (« Réimprimer » plus tard). Pour une vraie capacité gratuite, renseigner
   un compte **Cloudflare Workers AI** (≈ 80 cases FLUX.2 klein par jour). Le
   badge de chaque case indique son moteur.
 - **Quota gratuit Gemini** : 15 requêtes par minute (régulées automatiquement)

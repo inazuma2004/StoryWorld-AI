@@ -164,6 +164,7 @@ function PanelCell({ panel, span, interactive, selected, printing, onSelect }) {
           <span>
             {printing ? "Impression…" : failed ? "Case à réimprimer" : "En attente de presse"}
           </span>
+          {failed && !printing && panel.erreur && <small className="cell__why">{panel.erreur}</small>}
         </span>
       )}
       {panel.dialogue && (

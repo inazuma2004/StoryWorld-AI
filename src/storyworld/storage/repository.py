@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import secrets
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import create_engine, func
@@ -15,12 +18,28 @@ from storyworld.storage.models import (
     GenerationORM,
     ProjectORM,
     ProjectVersionORM,
+    SessionORM,
+    UserORM,
 )
+
+SESSION_DAYS = 30
 
 
 class Repository:
-    def __init__(self, session_factory):
+    def __init__(self, session_factory, owner_id: str | None = None):
         self._session_factory = session_factory
+        # Si renseigné, toutes les lectures/écritures de projets sont limitées à ce compte.
+        self.owner_id = owner_id
+
+    def for_owner(self, owner_id: str) -> Repository:
+        """Même base, vue restreinte aux projets d'un utilisateur."""
+        return Repository(self._session_factory, owner_id)
+
+    def _project(self, session, project_id: str) -> ProjectORM | None:
+        project = session.get(ProjectORM, project_id)
+        if project is None or (self.owner_id and project.owner_id != self.owner_id):
+            return None
+        return project
 
     # -- Projets -----------------------------------------------------------
 
@@ -30,6 +49,7 @@ class Repository:
                 title=story.title,
                 status="draft",
                 story_json=story.model_dump_json(),
+                owner_id=self.owner_id,
             )
             session.add(project)
             session.commit()
@@ -38,7 +58,7 @@ class Repository:
 
     def get_project(self, project_id: str) -> StoryDraft | None:
         with self._session_factory() as session:
-            project = session.get(ProjectORM, project_id)
+            project = self._project(session, project_id)
             if project is None:
                 return None
             story = StoryDraft.model_validate_json(project.story_json)
@@ -54,7 +74,7 @@ class Repository:
         n'en créent pas : l'historique ne garde que les vraies modifications.
         """
         with self._session_factory() as session:
-            project = session.get(ProjectORM, project_id)
+            project = self._project(session, project_id)
             if project is None:
                 return False
             if snapshot:
@@ -72,7 +92,10 @@ class Repository:
 
     def list_projects(self):
         with self._session_factory() as session:
-            projects = session.query(ProjectORM).order_by(ProjectORM.updated_at.desc()).all()
+            query = session.query(ProjectORM)
+            if self.owner_id:
+                query = query.filter(ProjectORM.owner_id == self.owner_id)
+            projects = query.order_by(ProjectORM.updated_at.desc()).all()
             result = []
             for p in projects:
                 data = json.loads(p.story_json)
@@ -107,13 +130,62 @@ class Repository:
 
     def delete_project(self, project_id: str) -> bool:
         with self._session_factory() as session:
-            project = session.get(ProjectORM, project_id)
+            project = self._project(session, project_id)
             if project is None:
                 return False
             session.query(ProjectVersionORM).filter_by(project_id=project_id).delete()
             session.delete(project)
             session.commit()
             return True
+
+    # -- Comptes et sessions -------------------------------------------------
+
+    def create_user(self, email: str, password_hash: str) -> str | None:
+        """Crée un compte ; le premier compte récupère les projets sans propriétaire."""
+        with self._session_factory() as session:
+            if session.query(UserORM).filter_by(email=email).first():
+                return None
+            first = session.query(func.count(UserORM.id)).scalar() == 0
+            user = UserORM(email=email, password_hash=password_hash)
+            session.add(user)
+            session.flush()
+            if first:
+                session.query(ProjectORM).filter(ProjectORM.owner_id.is_(None)).update(
+                    {ProjectORM.owner_id: user.id}
+                )
+            session.commit()
+            return user.id
+
+    def get_user_by_email(self, email: str) -> dict | None:
+        with self._session_factory() as session:
+            user = session.query(UserORM).filter_by(email=email).first()
+            if user is None:
+                return None
+            return {"id": user.id, "email": user.email, "password_hash": user.password_hash}
+
+    def open_session(self, user_id: str) -> str:
+        """Renvoie un jeton aléatoire ; la base n'en garde que l'empreinte."""
+        token = secrets.token_urlsafe(32)
+        with self._session_factory() as session:
+            session.add(SessionORM(
+                token_hash=_digest(token), user_id=user_id,
+                expires_at=_utc_now() + timedelta(days=SESSION_DAYS),
+            ))
+            session.commit()
+        return token
+
+    def user_for_token(self, token: str) -> dict | None:
+        with self._session_factory() as session:
+            row = session.get(SessionORM, _digest(token))
+            if row is None or row.expires_at < _utc_now():
+                return None
+            user = session.get(UserORM, row.user_id)
+            return {"id": user.id, "email": user.email} if user else None
+
+    def close_session(self, token: str) -> None:
+        with self._session_factory() as session:
+            session.query(SessionORM).filter_by(token_hash=_digest(token)).delete()
+            session.commit()
 
     # -- Versions ----------------------------------------------------------
 
@@ -133,7 +205,11 @@ class Repository:
     def restore_version(self, project_id: str, version_id: str) -> StoryDraft | None:
         with self._session_factory() as session:
             version = session.get(ProjectVersionORM, version_id)
-            if version is None or version.project_id != project_id:
+            if (
+                version is None
+                or version.project_id != project_id
+                or self._project(session, project_id) is None
+            ):
                 return None
             story = StoryDraft.model_validate_json(version.story_json)
         self.update_project(project_id, story, label="avant restauration")
@@ -235,3 +311,12 @@ class Repository:
     def create_tables(self, db_path: Path) -> None:
         engine = create_engine(f"sqlite:///{db_path}")
         Base.metadata.create_all(engine)
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _utc_now() -> datetime:
+    # Les colonnes DateTime SQLite sont naïves : on y range de l'UTC sans fuseau.
+    return datetime.now(UTC).replace(tzinfo=None)

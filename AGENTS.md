@@ -131,10 +131,10 @@ tests/
 | Texte | `gemini` | `response_schema` Pydantic + chaîne de fallback |
 | Texte | `ollama` | instance locale, sortie structurée |
 | Image | `mock` | aplats Pillow, hors ligne |
-| Image | `auto` | **voie recommandée** : FLUX Cloudflare (si configuré) → FLUX Spaces HF → Gemini SVG (si clé) |
+| Image | `auto` | **voie recommandée** : FLUX Cloudflare (si configuré) → FLUX Spaces HF ; sans quota, la case attend (pas de SVG) |
 | Image | `flux` | FLUX.1 schnell (portraits) et Kontext (cases, portrait en entrée), Spaces HF |
 | Image | `cloudflare` | FLUX.1 schnell + FLUX.2 klein (jusqu'à 4 portraits de référence < 512 px), Workers AI |
-| Image | `gemini-svg` | SVG généré puis PNG, secours de `auto` |
+| Image | `gemini-svg` | SVG généré puis PNG ; retiré de `auto` (qualité insuffisante) |
 | Image | `gemini` | image native, souvent bloquée par le quota free tier |
 | Image | `hf` | Hugging Face Inference |
 | Image | `pollinations` | anonyme, quotas 402 intermittents |
@@ -162,8 +162,14 @@ pleins peuvent renvoyer 503 (forte demande).
   prompt (FLUX la dessine vide). Pour Kontext, formuler une consigne d'édition,
   sinon il recopie la planche de référence.
 - Le quota ZeroGPU du token HF s'épuise vite : `flux_space` repasse en anonyme
-  pour le reste de la journée (`_token_exhausted_on`), puis la chaîne bascule
-  sur Gemini SVG. Une erreur Gradio `data: null` signifie en général « quota ».
+  pour le reste de la journée (`_token_exhausted_on`) ; ensuite la case passe en
+  `error` avec `panel.erreur` (message affiché). Une erreur Gradio `data: null`
+  signifie en général « quota ».
+- **Comptes** : `get_repository` renvoie un `Repository` filtré sur le
+  propriétaire connecté (`for_owner`) ; un projet d'un autre compte répond 404.
+  Le jeton vient de `Authorization: Bearer` ou de `?access_token=` (liens PDF,
+  ZIP, trame ouverts par le navigateur). `/media/*` reste public (noms en hash).
+  Les tests passent par la fixture `client`, déjà connectée.
 - `palette_vae` et `screentone_gan` importent torch : les importer à
   l'intérieur des fonctions côté API pour garder un démarrage rapide.
 - `gemini-svg` fait une auto-critique par vision (jusqu'à 2 redessins sous 7/10, relances sur 429/503) :

@@ -59,6 +59,8 @@ class PanelDraft(BaseModel):
     visual_en: str = ""
     # Moteur qui a produit l'image (ex. « FLUX.1-Kontext-dev », « gemini-svg »).
     moteur: str = ""
+    # Raison du dernier échec d'illustration (ex. quota FLUX épuisé), vide sinon.
+    erreur: str = ""
 
 
 class SceneDraft(BaseModel):

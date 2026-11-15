@@ -101,9 +101,9 @@ def build_image_provider(settings) -> ImageProvider:  # type: ignore[valid-type]
         chain: list = []
         if settings.cloudflare_account_id and settings.cloudflare_api_token:
             chain.append(("cloudflare", _cloudflare(settings)))
+        # Pas de secours SVG : qualité trop faible. Sans quota FLUX, la case attend
+        # (« Réimprimer ») au lieu d'être dessinée en vectoriel.
         chain.append(("flux", _flux(settings)))
-        if settings.gemini_api_key:
-            chain.append(("gemini-svg", _gemini_svg(settings)))
         return FallbackImageProvider(chain)
 
     if settings.image_provider == "flux":

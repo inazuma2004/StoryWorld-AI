@@ -164,3 +164,16 @@ def test_scenario_de_secours_est_signale(client, tmp_path):
     ).json()
 
     assert data["warnings"][0]["code"] == "moteur_secours"
+
+
+def test_auto_images_sans_secours_svg_meme_avec_cle_gemini():
+    settings = Settings(_env_file=None, image_provider="auto", gemini_api_key="cle")
+
+    assert [name for name, _ in build_image_provider(settings).providers] == ["flux"]
+
+
+def test_message_de_case_en_attente_selon_l_erreur():
+    from storyworld.services.story_generator import _panel_error
+
+    assert "Quota FLUX" in _panel_error(ProviderError("quota GPU gratuit (ZeroGPU) épuisé"))
+    assert "indisponible" in _panel_error(ProviderError("timeout"))

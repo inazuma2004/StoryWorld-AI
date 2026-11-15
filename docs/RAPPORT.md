@@ -24,7 +24,7 @@ React 19 + Vite (atelier, bibliothèque, laboratoire)
         │ HTTP JSON
 FastAPI (routes synchrones, threadpool)
         ├── StoryGenerator ── TextProvider  auto : Gemini → Ollama → secours
-        │                  ├─ ImageProvider auto : diffusion FLUX.1 → gemini-svg
+        │                  ├─ ImageProvider auto : diffusion FLUX.1 (Cloudflare → HF)
         │                  ├─ VAE de palettes (palette de chaque BD, prompt de diffusion)
         │                  └─ DCGAN de trames (couverture et fond du PDF)
         ├── validation + réparation (Pydantic, repair_json, repair_story)
@@ -56,12 +56,13 @@ Les trois familles du module (diffusion, VAE, GAN) participent à **chaque** BD 
 | **VAE de palettes** (maison, `generative/palette_vae.py`) | Palette de couleurs de la BD | Espace latent 2D appris sur des palettes d'harmonie par ambiance. Le centre de l'ambiance donne la palette de départ ; l'utilisateur déplace la BD sur la carte latente. La palette décodée est injectée dans le prompt de diffusion de chaque case et imprimée sur la planche. |
 | **DCGAN de trames** (maison, `generative/screentone_gan.py`) | Trame d'impression de la couverture et du PDF | Générateur entraîné contre un discriminateur sur des trames d'imprimerie (points, hachures, ondulations). Un vecteur z par BD, teinté avec la palette du VAE. |
 | LLM Gemini `gemini-3.5-flash-lite` | Scénario, personnages, dialogues, descriptions anglaises pour la diffusion, révision | Sortie structurée native (`response_schema` Pydantic), 4,5 s par scénario. |
-| `gemini-svg` (LLM qui dessine en SVG puis s'auto-évalue) | Secours des cases quand le quota GPU de FLUX est épuisé | Le SVG est assaini puis rendu en PNG par Chromium sans JavaScript ni réseau. |
+| `gemini-svg` (LLM qui dessine en SVG puis s'auto-évalue) | Moteur optionnel (`IMAGE_PROVIDER=gemini-svg`), retiré de la chaîne `auto` pour garder une qualité constante | Le SVG est assaini puis rendu en PNG par Chromium sans JavaScript ni réseau. |
 | VAE et DCGAN Fashion-MNIST | Banc d'essai du Laboratoire | Mêmes architectures sur un jeu de référence, pour comparer reconstruction et génération adversariale. |
 
 **Sans blocage** : en mode `auto`, si un moteur échoue (quota, panne, réseau),
 le suivant prend le relais : texte Gemini → Ollama local → scénario de secours ;
-images FLUX (compte Hugging Face, puis anonyme) → Gemini SVG. Chaque case
+images FLUX (Cloudflare si configuré, compte Hugging Face, puis anonyme). Sans
+quota, la case attend au lieu d'être dessinée en SVG (qualité constante). Chaque case
 affiche le moteur qui l'a imprimée.
 
 **Choix de conception central** : les images sont générées **sans texte** ; les
@@ -125,7 +126,7 @@ Résumé (détails et tableaux dans [EVALUATION.md](EVALUATION.md)) :
 | Gemini texte et SVG | Niveau gratuit de Google AI Studio ; environ 1 appel par scénario, 1 par portrait, 1 à 2 par case (relance si SVG tronqué). Une BD de 4 cases ≈ 7 à 10 appels. |
 | Limitation | Cache disque par hash du prompt, `max_images_per_project = 60` (HTTP 429 au-delà), modèles « flash-lite ». |
 | Quota gratuit | 15 requêtes par minute et 500 par jour sur `gemini-3.5-flash-lite` : environ 25 à 35 requêtes par BD avec l'auto-critique, soit une quinzaine de BD par jour. Régulateur intégré pour ne jamais dépasser la limite par minute. |
-| Diffusion FLUX | Gratuit via les Spaces Hugging Face (ZeroGPU) : chaque appel réserve 90 s de GPU, soit environ 8 cases Kontext par jour avec un compte gratuit ; au-delà, secours Gemini SVG. Option gratuite plus large : Cloudflare Workers AI (10 000 neurons par jour, ≈ 80 cases FLUX.2 klein avec portraits de référence). HF PRO : 40 min de GPU par jour. |
+| Diffusion FLUX | Gratuit via les Spaces Hugging Face (ZeroGPU) : chaque appel réserve 90 s de GPU, soit environ 8 cases Kontext par jour avec un compte gratuit ; au-delà, les cases attendent le quota suivant. Option gratuite plus large : Cloudflare Workers AI (10 000 neurons par jour, ≈ 80 cases FLUX.2 klein avec portraits de référence). HF PRO : 40 min de GPU par jour. |
 | VAE et DCGAN maison | Entraînés une fois sur CPU (VAE : quelques secondes ; DCGAN : quelques minutes), poids livrés dans `generative/weights/` (≈ 4 Mo). Inférence instantanée. |
 | Démo hors ligne | Projet pré-généré embarqué (`storyworld/demo/assets`), 0 appel. |
 | Laboratoire | CPU local, quelques minutes, pas de GPU nécessaire. |
@@ -133,8 +134,9 @@ Résumé (détails et tableaux dans [EVALUATION.md](EVALUATION.md)) :
 ## 7. Limites
 
 - La cohérence visuelle est forte avec FLUX Kontext (portrait en entrée), mais
-  pas garantie : un accessoire peut varier, et les cases servies par le secours
-  Gemini SVG sont d'un style plus simple.
+  pas garantie : un accessoire peut varier.
+- Sans quota FLUX, les cases attendent une réimpression : la qualité est
+  constante, mais une BD peut rester incomplète jusqu'au lendemain.
 - Le quota GPU gratuit de FLUX est la limite principale : quelques BD par jour.
 - Le DCGAN de trames apprend des motifs synthétiques : son rôle est décoratif,
   la qualité du dessin vient de la diffusion.

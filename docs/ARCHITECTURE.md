@@ -112,7 +112,7 @@ brief ──▶ scénario (Gemini → Ollama → secours) + visual_en / look_en
       ──▶ VAE de palettes : z = centre de l'ambiance + écart(titre) ──▶ palette (5 couleurs)
       ──▶ portraits : FLUX.1 schnell (prompt anglais + palette)
       ──▶ cases : FLUX.1 Kontext (portraits composés en une image + consigne d'édition)
-              └─ si quota GPU épuisé : relance anonyme, puis Gemini SVG
+              └─ si quota GPU épuisé : relance anonyme, puis case « à réimprimer »
       ──▶ PDF : fond = texture du DCGAN (z = trame_seed) teintée par la palette
 ```
 

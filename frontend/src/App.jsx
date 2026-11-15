@@ -1,10 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import AuthScreen from "./components/AuthScreen";
 import Icon from "./components/Icon";
 import LabPanel from "./components/LabPanel";
 import Library from "./components/Library";
 import StoryForm from "./components/StoryForm";
 import StoryViewer from "./components/StoryViewer";
-import { generatePanel, generatePortraits, generateStory, loadDemo } from "./services/api";
+import {
+  currentUser,
+  generatePanel,
+  generatePortraits,
+  generateStory,
+  hasToken,
+  loadDemo,
+  logout,
+  setAuthLostHandler,
+} from "./services/api";
 
 const TABS = [
   ["create", "Créer"],
@@ -22,6 +32,38 @@ const STEPS = [
 ];
 
 export default function App() {
+  // undefined : vérification du jeton en cours ; null : pas connecté.
+  const [user, setUser] = useState(hasToken() ? undefined : null);
+
+  useEffect(() => {
+    setAuthLostHandler(() => setUser(null));
+    if (hasToken()) currentUser().then(setUser, () => setUser(null));
+  }, []);
+
+  if (user === undefined) return null;
+  if (user === null) {
+    return (
+      <div className="app">
+        <header className="masthead">
+          <Wordmark />
+        </header>
+        <AuthScreen onUser={setUser} />
+      </div>
+    );
+  }
+  return <Studio key={user.id} user={user} onLogout={() => logout().finally(() => setUser(null))} />;
+}
+
+function Wordmark() {
+  return (
+    <p className="wordmark" aria-label="StoryWorld AI">
+      <span className="wordmark__story">StoryWorld</span>
+      <span className="wordmark__ai">AI</span>
+    </p>
+  );
+}
+
+function Studio({ user, onLogout }) {
   const [story, setStory] = useState(null);
   const [tab, setTab] = useState("create");
   const [phase, setPhase] = useState("idea");
@@ -55,8 +97,8 @@ export default function App() {
             setStory(result);
             if (result.panel?.status === "error") {
               setError(
-                `Case ${numero} non imprimée : tous les moteurs d'images sont indisponibles (quotas FLUX et Gemini). ` +
-                  "Réimprimez-la seule depuis l'inspecteur.",
+                `Case ${numero} en attente : ${result.panel.erreur || "moteur de diffusion indisponible."} ` +
+                  "Le scénario est enregistré ; réimprimez la case depuis l'inspecteur.",
               );
             }
           } catch (err) {
@@ -125,10 +167,7 @@ export default function App() {
       </a>
 
       <header className="masthead">
-        <p className="wordmark" aria-label="StoryWorld AI">
-          <span className="wordmark__story">StoryWorld</span>
-          <span className="wordmark__ai">AI</span>
-        </p>
+        <Wordmark />
         <nav className="tabs" aria-label="Sections de l'application">
           {TABS.map(([key, label]) => (
             <button
@@ -142,6 +181,14 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <div className="account">
+          <span className="account__email" title={user.email}>
+            {user.email}
+          </span>
+          <button type="button" className="tab" onClick={onLogout}>
+            Déconnexion
+          </button>
+        </div>
       </header>
 
       <main id="contenu" className="workspace">
@@ -191,7 +238,8 @@ export default function App() {
         <p>
           StoryWorld AI · projet EMSI 2026–2027 · scénario et illustrations générés par IA,
           bulles composées par l'application. Cohérence visuelle non garantie, biais possibles
-          des modèles. Aucune donnée personnelle collectée.
+          des modèles. Seuls votre email et votre mot de passe haché sont conservés, sur
+          ce serveur.
         </p>
       </footer>
     </div>

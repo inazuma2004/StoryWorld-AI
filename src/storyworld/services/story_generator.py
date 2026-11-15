@@ -152,11 +152,13 @@ class StoryGenerator:
             )
             panel.image_path = str(path)
             panel.status = "generated"
+            panel.erreur = ""
             if image_gen.last_engine:
                 panel.moteur = image_gen.last_engine
             state = "ok"
         except Exception as exc:  # noqa: BLE001 — statut passé à "error" en cas d'échec générateur
             panel.status = "error"
+            panel.erreur = _panel_error(exc)
             state = "error"
             logger.warning("Illustration impossible pour la case %s : %s", panel.numero, exc)
         params = self._critic_scores()
@@ -192,6 +194,17 @@ class StoryGenerator:
             duration_s=round(time.perf_counter() - started, 3),
             status=state,
         )
+
+
+def _panel_error(exc: Exception) -> str:
+    """Message court pour l'utilisateur : quota épuisé ou panne du moteur."""
+    text = str(exc).lower()
+    if "quota" in text or "402" in text or "429" in text:
+        return (
+            "Quota FLUX gratuit épuisé pour aujourd'hui : la case attend. "
+            "Réimprimez-la plus tard (le quota se recharge chaque jour)."
+        )
+    return "Moteur de diffusion indisponible : réimprimez la case dans quelques minutes."
 
 
 def apply_generative_style(story: StoryDraft, brief: StoryBrief) -> None:
