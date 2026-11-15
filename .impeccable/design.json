@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-13T00:00:00Z",
+  "title": "Design System: StoryWorld AI",
+  "extensions": {
+    "colorMeta": {
+      "ink": { "role": "primary", "displayName": "Noir d'encre", "canonical": "#14110f", "tonalRamp": ["#14110f", "#2a2420", "#433b35", "#5e544c", "#7d7268", "#a39a90", "#cbc4ba", "#ece7df"] },
+      "magenta": { "role": "secondary", "displayName": "Magenta de presse", "canonical": "#bd2658", "tonalRamp": ["#3d0c1c", "#6b1532", "#9a2049", "#bd2658", "#e05f86", "#eb8fab", "#f4bfcf", "#fbe7ed"] },
+      "yellow": { "role": "tertiary", "displayName": "Jaune de presse", "canonical": "#f0b429", "tonalRamp": ["#3f2d05", "#6e4f0a", "#a0730f", "#d29a1c", "#f0b429", "#f5ca66", "#f9df9f", "#fdf3d8"] },
+      "cyan": { "role": "tertiary", "displayName": "Cyan de presse", "canonical": "#187f96", "tonalRamp": ["#06232a", "#0c3f4b", "#125f70", "#187f96", "#3f9fb5", "#77bdcd", "#b0d9e3", "#e3f2f5"] },
+      "paper": { "role": "neutral", "displayName": "Papier de table", "canonical": "#f2ecdd", "tonalRamp": ["#3a3527", "#5e5642", "#857b62", "#ab9f84", "#cfc4a8", "#e5dcc7", "#f2ecdd", "#fbf7ec"] },
+      "paper-deep": { "role": "neutral", "displayName": "Papier fort", "canonical": "#e5dcc7" },
+      "card": { "role": "neutral", "displayName": "Feuille d'épreuve", "canonical": "#fbf7ec" },
+      "bubble-white": { "role": "neutral", "displayName": "Blanc de bulle", "canonical": "#ffffff" },
+      "ink-soft": { "role": "neutral", "displayName": "Encre diluée", "canonical": "#4a423b" },
+      "ink-mute": { "role": "neutral", "displayName": "Encre grise", "canonical": "#675d52" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Titre de planche dans le bandeau de couverture, éditable sur place." },
+      "headline": { "displayName": "Headline", "purpose": "En-têtes de salle (Bibliothèque, Laboratoire) et accroche de l'épreuve vierge." },
+      "title": { "displayName": "Title", "purpose": "En-têtes de panneaux et valeurs chiffrées mises en avant." },
+      "body": { "displayName": "Body", "purpose": "Texte courant, synopsis limité à 68ch." },
+      "label": { "displayName": "Label", "purpose": "Libellés de champs, boutons, onglets, étapes ; sans capitales forcées." },
+      "caption": { "displayName": "Caption", "purpose": "Aides, métadonnées, mentions IA, colophon." }
+    },
+    "shadows": [
+      { "name": "sheet", "value": "8px 8px 0 var(--ink)", "purpose": "Feuille d'épreuve et épreuve vierge ; 5px sous 640px." },
+      { "name": "panel", "value": "var(--shadow)", "purpose": "5px 5px 0 encre : bon de commande, inspecteur, fiches labo, couvertures." },
+      { "name": "control", "value": "var(--shadow-soft)", "purpose": "3px 3px 0 encre : boutons secondaires, bascule segmentée, bandeau de validation." },
+      { "name": "action", "value": "3px 3px 0 var(--magenta)", "purpose": "Bouton primaire ; 5px au survol, 1px à l'appui." },
+      { "name": "marker", "value": "3px 3px 0 var(--yellow)", "purpose": "Onglet actif du bandeau." },
+      { "name": "bubble", "value": "2px 2px 0 var(--ink)", "purpose": "Bulles de dialogue." }
+    ],
+    "motion": [
+      { "name": "press", "value": "140ms ease-out", "purpose": "Soulèvement et appui des boutons (transform, ombre, fond)." },
+      { "name": "lift", "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Couverture de livre qui se lève au survol." },
+      { "name": "meter", "value": "600ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Progression de la jauge d'impression." },
+      { "name": "print", "value": "1600ms", "purpose": "Signature : passe noire balayée puis passes CMJ décalées qui se recalent." },
+      { "name": "roller", "value": "1200ms cubic-bezier(0.45, 0, 0.55, 1) infinite", "purpose": "Bande CMJN qui balaie une case en cours de génération." },
+      { "name": "reduced", "value": "0.001ms", "purpose": "Toutes animations et transitions neutralisées sous prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "640px" },
+      { "name": "tablet", "value": "960px" },
+      { "name": "atelier", "value": "1180px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton primaire",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action principale (Générer la planche, Télécharger le PDF), une par zone.",
+      "html": "<button class=\"ds-btn ds-btn-primary\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"square\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"M10 3v10M5.5 8.5L10 13l4.5-4.5M4 17h12\"/></svg>Télécharger le PDF</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 9px 16px; border: 2px solid var(--ink, #14110f); border-radius: 3px; font: 700 0.92rem/1.2 'Instrument Sans', system-ui, sans-serif; cursor: pointer; transition: transform 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms ease-out; } .ds-btn-primary { background: var(--ink, #14110f); color: var(--paper, #f2ecdd); box-shadow: 3px 3px 0 var(--magenta, #bd2658); } .ds-btn-primary:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--magenta, #bd2658); } .ds-btn-primary:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--magenta, #bd2658); } .ds-btn:focus-visible { outline: 3px solid var(--cyan, #187f96); outline-offset: 2px; }"
+    },
+    {
+      "name": "Bouton secondaire",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Actions de second rang (Cases ZIP, Nouvelle planche).",
+      "html": "<button class=\"ds-btn-ghost\">Nouvelle planche</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 9px 16px; border: 2px solid var(--ink, #14110f); border-radius: 3px; background: var(--card, #fbf7ec); color: var(--ink, #14110f); box-shadow: 3px 3px 0 var(--ink, #14110f); font: 700 0.92rem/1.2 'Instrument Sans', system-ui, sans-serif; cursor: pointer; transition: background-color 140ms ease-out; } .ds-btn-ghost:hover { background: var(--yellow, #f0b429); } .ds-btn-ghost:focus-visible { outline: 3px solid var(--cyan, #187f96); outline-offset: 2px; }"
+    },
+    {
+      "name": "Champ",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Champ texte ou zone de saisie du bon de commande et de l'inspecteur.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Dialogue <small>25/120</small></span><textarea class=\"ds-input\" rows=\"2\">Tiens bon, je te répare !</textarea></label>",
+      "css": ".ds-field { display: grid; gap: 6px; font-family: 'Instrument Sans', system-ui, sans-serif; } .ds-field-label { display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 700; color: var(--ink, #14110f); } .ds-field-label small { font-weight: 500; color: var(--ink-mute, #675d52); font-variant-numeric: tabular-nums; } .ds-input { width: 100%; padding: 9px 11px; border: 2px solid var(--ink, #14110f); border-radius: 3px; background: var(--card, #fbf7ec); color: var(--ink, #14110f); font: inherit; font-size: 0.95rem; line-height: 1.45; resize: vertical; } .ds-input:focus-visible { outline: 3px solid var(--cyan, #187f96); outline-offset: 2px; }"
+    },
+    {
+      "name": "Puce de choix",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Choix exclusif ou multiple (genre, style, public).",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">Aventure</button><button class=\"ds-chip\" aria-pressed=\"false\">Mystère</button></div>",
+      "css": ".ds-chips { display: flex; flex-wrap: wrap; gap: 6px; } .ds-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 2px solid var(--ink, #14110f); border-radius: 999px; background: var(--card, #fbf7ec); color: var(--ink, #14110f); font: 600 0.86rem 'Instrument Sans', system-ui, sans-serif; cursor: pointer; } .ds-chip:hover { background: var(--paper-deep, #e5dcc7); } .ds-chip[aria-pressed=\"true\"] { background: var(--ink, #14110f); color: var(--paper, #f2ecdd); } .ds-chip:focus-visible { outline: 3px solid var(--cyan, #187f96); outline-offset: 2px; }"
+    },
+    {
+      "name": "Bandeau et onglets",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "Bandeau d'encre avec logotype et onglets de salle.",
+      "html": "<nav class=\"ds-masthead\"><span class=\"ds-wordmark\">StoryWorld<span class=\"ds-ai\">AI</span></span><span class=\"ds-tabs\"><a class=\"ds-tab\" aria-current=\"page\" href=\"#\">Créer</a><a class=\"ds-tab\" href=\"#\">Bibliothèque</a><a class=\"ds-tab\" href=\"#\">Laboratoire IA</a></span></nav>",
+      "css": ".ds-masthead { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 24px; background: var(--ink, #14110f); color: var(--paper, #f2ecdd); } .ds-wordmark { display: flex; align-items: flex-start; gap: 6px; font: 800 2rem/1 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: -0.04em; } .ds-ai { padding: 3px 7px 4px; font-size: 0.95rem; letter-spacing: 0; background: var(--magenta, #bd2658); transform: rotate(-4deg); box-shadow: 2px 2px 0 var(--yellow, #f0b429); } .ds-tabs { display: flex; gap: 4px; } .ds-tab { padding: 8px 14px; border: 2px solid transparent; border-radius: 3px; color: var(--paper-deep, #e5dcc7); font: 700 0.92rem 'Instrument Sans', system-ui, sans-serif; text-decoration: none; } .ds-tab:hover { border-color: var(--paper-deep, #e5dcc7); } .ds-tab[aria-current=\"page\"] { background: var(--paper, #f2ecdd); color: var(--ink, #14110f); box-shadow: 3px 3px 0 var(--yellow, #f0b429); } .ds-tab:focus-visible { outline: 3px solid var(--cyan, #187f96); outline-offset: 2px; }"
+    },
+    {
+      "name": "Panneau",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Objet posé sur la table : bon de commande, inspecteur, fiche labo.",
+      "html": "<section class=\"ds-panel\"><header class=\"ds-panel-head\"><h3>Bon de commande</h3></header><p>Décrivez votre idée en une phrase.</p></section>",
+      "css": ".ds-panel { padding: 20px; background: var(--card, #fbf7ec); border: 2px solid var(--ink, #14110f); border-radius: 3px; box-shadow: 5px 5px 0 var(--ink, #14110f); color: var(--ink, #14110f); font: 400 17px/1.55 'Instrument Sans', system-ui, sans-serif; } .ds-panel-head { padding-bottom: 12px; margin-bottom: 16px; border-bottom: 2px solid var(--ink, #14110f); } .ds-panel-head h3 { margin: 0; font: 800 1.6rem/1.02 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: -0.02em; }"
+    },
+    {
+      "name": "Case et bulle",
+      "kind": "custom",
+      "refersTo": "speech-bubble",
+      "description": "Signature : case de planche sur gouttière d'encre, bulle cernée et numéro en pavé.",
+      "html": "<div class=\"ds-page\"><button class=\"ds-cell\"><span class=\"ds-bubble\">Il paraît que quelque chose traîne ici.</span><span class=\"ds-cell-no\">1</span></button></div>",
+      "css": ".ds-page { padding: 12px; background: var(--ink, #14110f); } .ds-cell { position: relative; display: block; width: 100%; min-height: 200px; border: 0; padding: 0; background: radial-gradient(circle, rgba(20,17,15,0.22) 1.2px, transparent 1.5px) 0 0 / 10px 10px, var(--paper, #f2ecdd); cursor: pointer; text-align: left; } .ds-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 4px var(--cyan, #187f96), inset 0 0 0 6px var(--card, #fbf7ec); } .ds-cell:active { box-shadow: inset 0 0 0 6px var(--yellow, #f0b429), inset 0 0 0 8px var(--ink, #14110f); } .ds-bubble { position: absolute; top: 12px; left: 12px; max-width: min(78%, 34ch); padding: 8px 12px; background: #fff; color: var(--ink, #14110f); border: 2px solid var(--ink, #14110f); border-radius: 18px; box-shadow: 2px 2px 0 var(--ink, #14110f); font: 600 0.9rem/1.3 'Instrument Sans', system-ui, sans-serif; } .ds-bubble::after { content: ''; position: absolute; left: 22px; bottom: -11px; width: 16px; height: 12px; background: #fff; border-right: 2px solid var(--ink, #14110f); border-bottom: 2px solid var(--ink, #14110f); transform: skewX(-38deg); } .ds-cell-no { position: absolute; right: 8px; bottom: 8px; min-width: 26px; padding: 2px 6px; background: var(--ink, #14110f); color: var(--paper, #f2ecdd); font: 800 0.8rem 'Bricolage Grotesque', system-ui, sans-serif; text-align: center; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "L'épreuve sur la table de l'atelier",
+    "overview": "L'écran est une table d'imprimeur : un papier crème pointillé (trame de 22px) sur lequel on pose des feuilles, des fiches et des tickets cernés d'encre. La planche BD est l'épreuve, au centre ; le bon de commande, l'inspecteur, l'étagère de la bibliothèque et les fiches du laboratoire sont des objets d'atelier qui la servent. Chaque objet a un trait d'encre de 2px, des coins presque vifs et une ombre franche décalée, comme un carton posé de travers sous une lampe.\n\nLa couleur vient de l'imprimerie, pas d'une marque : le noir d'encre porte la structure et les actions, les trois primaires CMJN (cyan, magenta, jaune) sont des encres d'accent, chacune avec un rôle fixe. Le vocabulaire graphique est emprunté au métier : croix de repérage aux coins de la feuille, barre de contrôle CMJN en tête, gouttières noires entre les cases, trame de points, et une animation signature où chaque case « s'imprime » en passes décalées qui se recalent.\n\nLa densité est celle d'un outil : beaucoup de petits contrôles nets (0.78 à 0.92rem, graisse 700), une grande titraille display seulement pour le titre de planche et les en-têtes de salle.",
+    "keyCharacteristics": [
+      "Trait d'encre 2px partout, coins de 3px, ombres décalées sans flou.",
+      "Papier `paper` pour la table, `card` pour les feuilles posées dessus.",
+      "CMJN en accents à rôles fixes ; le noir d'encre pour l'action primaire.",
+      "Bricolage Grotesque 800 pour titrer, Instrument Sans pour tout le reste.",
+      "Motifs d'imprimerie fonctionnels : repères, barre CMJN, trame, gouttières."
+    ],
+    "rules": [
+      { "name": "La règle des encres assignées", "body": "Chaque encre CMJN garde son emploi : magenta pour l'action et l'alerte, jaune pour l'état et la sélection, cyan pour le focus et l'information. On n'échange pas les rôles pour varier.", "section": "colors" },
+      { "name": "La règle du papier posé", "body": "Un objet interactif ou un panneau vit sur `card` ; la table reste `paper`. Pas d'autre fond de surface.", "section": "colors" },
+      { "name": "La règle des teintes mélangées", "body": "Les fonds teintés se fabriquent par `color-mix` d'une encre avec `card` ou `paper` (8 à 40 %), jamais par une nouvelle valeur en dur.", "section": "colors" },
+      { "name": "La règle de la titraille unique", "body": "Bricolage Grotesque ne sert qu'aux titres, numéros de case et chiffres mis en avant ; tout texte d'interface est en Instrument Sans.", "section": "typography" },
+      { "name": "La règle de l'ombre franche", "body": "Toute ombre est un décalage plein `x y 0` d'une encre de la palette. Aucun flou, aucune ombre grise diffuse.", "section": "elevation" },
+      { "name": "La règle du désactivé à plat", "body": "Un contrôle désactivé perd son ombre et passe à 45 % d'opacité.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** cerner chaque objet posé d'un trait d'encre de 2px et lui donner des coins de 3px.",
+      "**Do** exprimer la profondeur par un décalage plein `x y 0` : 8px pour la feuille, 5px pour les panneaux, 3px pour les contrôles.",
+      "**Do** garder chaque encre à son rôle : magenta action et alerte, jaune état et sélection, cyan focus et information.",
+      "**Do** réutiliser les variables de `index.css` et fabriquer les teintes par `color-mix` avec `card` ou `paper`.",
+      "**Do** dessiner les pictogrammes en SVG 20×20, trait unique de 2px, extrémités carrées, angles en onglet.",
+      "**Do** garder les motifs d'imprimerie fonctionnels : repères et barre CMJN sur la feuille, trame sur les emplacements vides, pointillé pour le provisoire.",
+      "**Do** neutraliser toute animation sous `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "**Don't** utiliser d'ombre floue ou grise : l'ombre est toujours une encre pleine décalée.",
+      "**Don't** arrondir au-delà de 3px hors des puces (pilule) et des bulles (18px).",
+      "**Don't** poser du texte courant en cyan ou en jaune sur papier : contraste insuffisant.",
+      "**Don't** introduire une couleur hors palette ni un dégradé décoratif ; le seul dégradé est le voile d'encre sous les titres de couverture et la bande du rouleau.",
+      "**Don't** utiliser Bricolage Grotesque pour les libellés ou le texte d'interface.",
+      "**Don't** recourir à des caractères ou emojis comme icônes."
+    ]
+  }
+}

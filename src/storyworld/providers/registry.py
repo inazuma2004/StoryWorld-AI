@@ -6,6 +6,22 @@ from storyworld.providers.base import ImageProvider, ProviderError, TextProvider
 
 
 def build_text_provider(settings) -> TextProvider:  # type: ignore[valid-type]
+    if settings.text_provider == "auto":
+        from storyworld.providers.fallback import FallbackTextProvider
+        from storyworld.providers.mock import MockTextProvider
+
+        chain: list = []
+        if settings.gemini_api_key:
+            chain.append(("gemini", _gemini_text(settings)))
+        from storyworld.providers.ollama import OllamaTextProvider
+
+        chain.append(("ollama", OllamaTextProvider(
+            base_url=settings.ollama_base_url, model=settings.ollama_model,
+            timeout=settings.ollama_timeout,
+        )))
+        chain.append(("secours", MockTextProvider()))
+        return FallbackTextProvider(chain)
+
     if settings.text_provider == "mock":
         from storyworld.providers.mock import MockTextProvider
 
@@ -16,11 +32,7 @@ def build_text_provider(settings) -> TextProvider:  # type: ignore[valid-type]
             raise ProviderError(
                 "GEMINI_API_KEY est requis pour utiliser text_provider=gemini"
             )
-        from storyworld.providers.gemini import GeminiTextProvider
-
-        return GeminiTextProvider(
-            api_key=settings.gemini_api_key.get_secret_value()
-        )
+        return _gemini_text(settings)
 
     if settings.text_provider == "ollama":
         from storyworld.providers.ollama import OllamaTextProvider
@@ -36,7 +48,70 @@ def build_text_provider(settings) -> TextProvider:  # type: ignore[valid-type]
     )
 
 
+def _gemini_text(settings):
+    from storyworld.providers.gemini import GeminiTextProvider
+
+    return GeminiTextProvider(
+        api_key=settings.gemini_api_key.get_secret_value(),
+        model=settings.gemini_text_model,
+        timeout=settings.gemini_timeout,
+    )
+
+
+def _flux(settings):
+    from storyworld.providers.flux_space import FluxSpaceImageProvider
+
+    return FluxSpaceImageProvider(
+        token=settings.hf_token.get_secret_value() if settings.hf_token else None,
+        kontext_steps=settings.flux_kontext_steps,
+        kontext_guidance=settings.flux_kontext_guidance,
+    )
+
+
+def _cloudflare(settings):
+    from storyworld.providers.cloudflare_flux import CloudflareFluxImageProvider
+
+    if not (settings.cloudflare_account_id and settings.cloudflare_api_token):
+        raise ProviderError(
+            "STORYWORLD_CLOUDFLARE_ACCOUNT_ID et STORYWORLD_CLOUDFLARE_API_TOKEN sont requis"
+        )
+    return CloudflareFluxImageProvider(
+        account_id=settings.cloudflare_account_id,
+        api_token=settings.cloudflare_api_token.get_secret_value(),
+    )
+
+
+def _gemini_svg(settings):
+    from storyworld.providers.gemini_svg import GeminiSvgImageProvider
+
+    return GeminiSvgImageProvider(
+        api_key=settings.gemini_api_key.get_secret_value(),
+        model=settings.gemini_svg_model,
+        timeout=settings.gemini_image_timeout,
+        critic_retries=settings.gemini_svg_critic_retries,
+        critic_threshold=settings.gemini_svg_critic_threshold,
+        min_score=settings.gemini_svg_min_score,
+    )
+
+
 def build_image_provider(settings) -> ImageProvider:  # type: ignore[valid-type]
+    if settings.image_provider == "auto":
+        from storyworld.providers.fallback import FallbackImageProvider
+
+        chain: list = []
+        if settings.cloudflare_account_id and settings.cloudflare_api_token:
+            chain.append(("cloudflare", _cloudflare(settings)))
+        chain.append(("flux", _flux(settings)))
+        if settings.gemini_api_key:
+            chain.append(("gemini-svg", _gemini_svg(settings)))
+        return FallbackImageProvider(chain)
+
+    if settings.image_provider == "flux":
+        return _flux(settings)
+
+    if settings.image_provider == "cloudflare":
+        return _cloudflare(settings)
+
     if settings.image_provider == "mock":
         from storyworld.providers.mock import MockImageProvider
 
@@ -52,6 +127,26 @@ def build_image_provider(settings) -> ImageProvider:  # type: ignore[valid-type]
         return HuggingFaceImageProvider(
             token=settings.hf_token.get_secret_value()
         )
+
+    if settings.image_provider == "gemini":
+        if not settings.gemini_api_key:
+            raise ProviderError(
+                "GEMINI_API_KEY est requis pour utiliser image_provider=gemini"
+            )
+        from storyworld.providers.gemini_image import GeminiImageProvider
+
+        return GeminiImageProvider(
+            api_key=settings.gemini_api_key.get_secret_value(),
+            model=settings.gemini_image_model,
+            timeout=settings.gemini_image_timeout,
+        )
+
+    if settings.image_provider == "gemini-svg":
+        if not settings.gemini_api_key:
+            raise ProviderError(
+                "GEMINI_API_KEY est requis pour utiliser image_provider=gemini-svg"
+            )
+        return _gemini_svg(settings)
 
     if settings.image_provider == "pollinations":
         from storyworld.providers.pollinations import PollinationsImageProvider

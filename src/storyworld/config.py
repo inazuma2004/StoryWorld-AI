@@ -9,10 +9,25 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="STORYWORLD_", env_file=".env")
 
-    text_provider: Literal["mock", "gemini", "ollama"] = "mock"
-    image_provider: Literal["mock", "hf", "pollinations"] = "mock"
+    # « auto » = chaîne de secours : texte Gemini → Ollama → scénario de secours ;
+    # images diffusion FLUX → Gemini SVG. L'application démarre même sans clé.
+    text_provider: Literal["mock", "gemini", "ollama", "auto"] = "mock"
+    image_provider: Literal[
+        "mock", "hf", "pollinations", "gemini", "gemini-svg", "flux", "cloudflare", "auto"
+    ] = "mock"
     gemini_api_key: SecretStr | None = None
+    gemini_text_model: str = "gemini-3.5-flash-lite"
+    gemini_image_model: str = "gemini-3.1-flash-image"
+    gemini_svg_model: str = "gemini-3.5-flash-lite"
+    gemini_timeout: float = 60.0
+    gemini_image_timeout: float = 120.0
     hf_token: SecretStr | None = None
+    # Diffusion FLUX : étapes de débruitage de Kontext (image→image) et guidage.
+    flux_kontext_steps: int = 16
+    flux_kontext_guidance: float = 2.5
+    # Cloudflare Workers AI (FLUX.1 schnell + FLUX.2 klein), 10 000 neurons/jour gratuits.
+    cloudflare_account_id: str | None = None
+    cloudflare_api_token: SecretStr | None = None
     pollinations_token: SecretStr | None = None
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:1b"
@@ -20,11 +35,23 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     max_panels: int = 12
     max_dialogue_chars: int = 120
+    max_images_per_project: int = 60
+    # gemini-svg : redessins autorisés après auto-critique (0 = désactivé) et note minimale.
+    gemini_svg_critic_retries: int = 2
+    gemini_svg_critic_threshold: int = 7
+    # Sous cette note, l'image est rejetée et la case passe « à réimprimer ».
+    gemini_svg_min_score: int = 4
+    # Seconde passe du LLM qui relit et améliore le scénario avant illustration.
+    story_revision: bool = True
 
     @model_validator(mode="after")
     def _check_provider_credentials(self) -> "Settings":
         if self.text_provider == "gemini" and not self.gemini_api_key:
             raise ValueError("GEMINI_API_KEY est requis quand text_provider=gemini")
+        if self.image_provider == "gemini" and not self.gemini_api_key:
+            raise ValueError("GEMINI_API_KEY est requis quand image_provider=gemini")
+        if self.image_provider == "gemini-svg" and not self.gemini_api_key:
+            raise ValueError("GEMINI_API_KEY est requis quand image_provider=gemini-svg")
         if self.image_provider == "hf" and not self.hf_token:
             raise ValueError("HF_TOKEN est requis quand image_provider=hf")
         return self

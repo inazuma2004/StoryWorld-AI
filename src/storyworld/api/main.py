@@ -3,17 +3,30 @@
 from __future__ import annotations
 
 import json
+import threading
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
 
 from storyworld.config import Settings
-from storyworld.domain.models import StoryBrief, StoryDraft
-from storyworld.domain.validation import validate_story
+from storyworld.demo import load_demo_story
+from storyworld.domain.models import (
+    Audience,
+    Genre,
+    Language,
+    Mode,
+    Mood,
+    Review,
+    StoryBrief,
+    StoryDraft,
+    Style,
+)
+from storyworld.domain.safety import blocked_terms
+from storyworld.domain.validation import repair_story, validate_story
 from storyworld.lab.models import VAE, DCGANDiscriminator, DCGANGenerator
 from storyworld.lab.train import (
     make_fashion_mnist_loader,
@@ -23,9 +36,11 @@ from storyworld.lab.train import (
     train_dcgan,
     train_vae,
 )
+from storyworld.providers.base import ProviderError
 from storyworld.providers.registry import build_image_provider, build_text_provider
 from storyworld.services.composer import Composer
 from storyworld.services.exporter import Exporter
+from storyworld.services.prompt_builder import build_review_prompt
 from storyworld.services.story_generator import StoryGenerator
 from storyworld.storage import Repository, create_session_factory
 
@@ -33,25 +48,12 @@ app = FastAPI(title="StoryWorld AI API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    # Application locale : tout port de localhost (Vite peut changer de port).
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# ---------------------------------------------------------------------------
-# Fichiers médias (images générées) servis au frontend
-# ---------------------------------------------------------------------------
-
-from pathlib import Path
-
-_media_dir = Settings().data_dir / "media"
-_media_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/media", StaticFiles(directory=str(_media_dir)), name="media")
-
-_lab_dir = Settings().data_dir / "lab"
-_lab_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/lab-media", StaticFiles(directory=str(_lab_dir)), name="lab-media")
 
 # ---------------------------------------------------------------------------
 # Dépendances
@@ -75,6 +77,48 @@ def get_repository(settings: Annotated[Settings, Depends(get_settings)]) -> Repo
 
 
 # ---------------------------------------------------------------------------
+# Fichiers médias (images générées) servis au frontend
+# ---------------------------------------------------------------------------
+
+
+def _serve_file(root: Path, relative: str) -> FileResponse:
+    """Sert un fichier sous ``root`` en refusant toute sortie du dossier."""
+    root = root.resolve()
+    target = (root / relative).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        raise HTTPException(status_code=404, detail="Média introuvable")
+    return FileResponse(target)
+
+
+@app.get("/media/{file_path:path}")
+def serve_media(
+    file_path: str, settings: Annotated[Settings, Depends(get_settings)]
+) -> FileResponse:
+    return _serve_file(settings.data_dir / "media", file_path)
+
+
+_GENERATIVE_MEDIA = {"palette_latent_map.png", "screentone_samples.png"}
+
+
+@app.get("/generative-media/{name}")
+def serve_generative_media(name: str):
+    """Planches d'échantillons des modèles maison (liste blanche de fichiers)."""
+    from storyworld.generative.palette_vae import WEIGHTS
+
+    path = WEIGHTS.parent / name
+    if name not in _GENERATIVE_MEDIA or not path.exists():
+        raise HTTPException(status_code=404, detail="Fichier introuvable")
+    return FileResponse(path)
+
+
+@app.get("/lab-media/{file_path:path}")
+def serve_lab_media(
+    file_path: str, settings: Annotated[Settings, Depends(get_settings)]
+) -> FileResponse:
+    return _serve_file(settings.data_dir / "lab", file_path)
+
+
+# ---------------------------------------------------------------------------
 # Schémas d'entrée/sortie API
 # ---------------------------------------------------------------------------
 
@@ -88,15 +132,29 @@ class ProjectOut(BaseModel):
     id: str
     title: str
     status: str
+    favori: bool = False
+    updated_at: str | None = None
+    cover_url: str | None = None
+    panels: int = 0
+    style: str | None = None
 
 
 class GenerationIn(BaseModel):
-    idea: str
-    genre: str
-    style: str
-    audience: str
-    language: str = "fr"
-    panel_count: int = 4
+    idea: str = Field(min_length=1, max_length=4000)
+    genre: Genre
+    style: Style
+    audience: Audience
+    language: Language = "fr"
+    panel_count: int = Field(default=4, ge=1, le=12)
+    mode: Mode = "guide"
+    mood: Mood = "joyeuse"
+    author: str = Field(default="", max_length=120)
+    # False : seul le scénario est généré ; l'interface illustre ensuite case par case.
+    with_images: bool = True
+
+
+class StoryIn(BaseModel):
+    story: dict
 
 
 # ---------------------------------------------------------------------------
@@ -108,18 +166,149 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/api/v1/engines")
+def engines(settings: Annotated[Settings, Depends(get_settings)]):
+    """Moteurs configurés, dans l'ordre de la chaîne de secours."""
+    gemini = bool(settings.gemini_api_key)
+    text = {
+        "auto": (["gemini"] if gemini else []) + ["ollama", "secours"],
+    }.get(settings.text_provider, [settings.text_provider])
+    cloudflare = bool(settings.cloudflare_account_id and settings.cloudflare_api_token)
+    image = {
+        "auto": (["FLUX (Cloudflare)"] if cloudflare else [])
+        + ["FLUX (Hugging Face)"]
+        + (["gemini-svg"] if gemini else []),
+        "flux": ["FLUX (Hugging Face)"],
+        "cloudflare": ["FLUX (Cloudflare)"],
+    }.get(settings.image_provider, [settings.image_provider])
+    return {
+        "text": text,
+        "image": image,
+        "hf_token": bool(settings.hf_token),
+        "generative": {
+            "palette_vae": "VAE de palettes (espace latent 2D)",
+            "screentone_dcgan": "DCGAN de trames (64×64)",
+        },
+    }
+
+
 # ---------------------------------------------------------------------------
-# Routes
+# Conversion chemins disque <-> URLs médias
 # ---------------------------------------------------------------------------
+
+
+def _to_url(path: str | None, media_root: Path) -> str | None:
+    if not path:
+        return None
+    resolved = Path(path).resolve()
+    try:
+        relative = resolved.relative_to(media_root)
+    except ValueError:
+        relative = Path(resolved.name)
+    return f"/media/{relative.as_posix()}"
+
+
+def _to_path(url: str | None, media_root: Path) -> str | None:
+    """Inverse de ``_to_url`` ; refuse tout chemin hors du dossier médias."""
+    if not url or not url.startswith("/media/"):
+        return None
+    target = (media_root / url.removeprefix("/media/")).resolve()
+    return str(target) if target.is_relative_to(media_root) else None
+
+
+def _story_out(story: StoryDraft, settings: Settings, warnings=None) -> dict:
+    media_root = (settings.data_dir / "media").resolve()
+    result = story.model_dump()
+    for character in result["characters"]:
+        character["portrait_url"] = _to_url(character.pop("portrait_path", None), media_root)
+    for scene in result["scenes"]:
+        for panel in scene["panels"]:
+            panel["image_url"] = _to_url(panel.pop("image_path", None), media_root)
+    if warnings is not None:
+        result["warnings"] = warnings
+    return result
+
+
+def _story_in(data: dict, settings: Settings) -> StoryDraft:
+    media_root = (settings.data_dir / "media").resolve()
+    data = json.loads(json.dumps(data))  # copie profonde
+    for character in data.get("characters", []):
+        character["portrait_path"] = _to_path(character.pop("portrait_url", None), media_root)
+    for scene in data.get("scenes", []):
+        for panel in scene.get("panels", []):
+            panel["image_path"] = _to_path(panel.pop("image_url", None), media_root)
+    try:
+        return StoryDraft.model_validate(data)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Histoire invalide : {exc}") from exc
+
+
+def _provider_message(exc: Exception) -> str:
+    """Traduit une erreur de fournisseur en message clair pour l'utilisateur."""
+    text = str(exc)
+    if "quota journalier" in text or "per day" in text:
+        return (
+            "Quota journalier gratuit Gemini épuisé sur tous les modèles. Réessayez "
+            "demain, utilisez une autre clé API, ou ouvrez la planche de démonstration."
+        )
+    if "429" in text or "RESOURCE_EXHAUSTED" in text:
+        return (
+            "Quota gratuit Gemini atteint (15 requêtes par minute). Patientez une "
+            "minute puis relancez, ou ouvrez la planche de démonstration."
+        )
+    if "503" in text or "UNAVAILABLE" in text:
+        return "Gemini est momentanément surchargé. Relancez dans quelques instants."
+    return f"Le fournisseur de génération a échoué : {text}"
+
+
+def _check_safe(*texts: str) -> None:
+    found = blocked_terms(" ".join(texts))
+    if found:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Contenu refusé par le filtre de sécurité (" + ", ".join(found) + "). "
+                "Reformulez l'idée pour un public tous âges."
+            ),
+        )
+
+
+def _warnings(story: StoryDraft, settings: Settings) -> list[dict]:
+    return [
+        {"code": i.code, "message": i.message, "panel_index": i.panel_index}
+        for i in validate_story(story, settings)
+    ]
+
+
+def _generator(settings: Settings, repo: Repository) -> StoryGenerator:
+    try:
+        return StoryGenerator(
+            build_text_provider(settings), build_image_provider(settings), repo, settings
+        )
+    except ProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
+# Projets : bibliothèque, édition, versions
+# ---------------------------------------------------------------------------
+
+Repo = Annotated[Repository, Depends(get_repository)]
+_SAVE_LOCK = threading.Lock()
+Conf = Annotated[Settings, Depends(get_settings)]
 
 
 @app.get("/api/v1/projects", response_model=list[ProjectOut])
-def list_projects(repo: Annotated[Repository, Depends(get_repository)]):
-    return [{"id": p["id"], "title": p["title"], "status": p["status"]} for p in repo.list_projects()]
+def list_projects(repo: Repo, settings: Conf):
+    media_root = (settings.data_dir / "media").resolve()
+    projects = repo.list_projects()
+    for project in projects:
+        project["cover_url"] = _to_url(project.pop("cover_path"), media_root)
+    return projects
 
 
 @app.post("/api/v1/projects", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
-def create_project(payload: ProjectIn, repo: Annotated[Repository, Depends(get_repository)]):
+def create_project(payload: ProjectIn, repo: Repo):
     try:
         story = StoryDraft.model_validate(payload.story)
     except Exception as exc:
@@ -128,60 +317,240 @@ def create_project(payload: ProjectIn, repo: Annotated[Repository, Depends(get_r
     return {"id": project_id, "title": payload.title, "status": "draft"}
 
 
+@app.get("/api/v1/projects/{project_id}")
+def get_project(project_id: str, repo: Repo, settings: Conf):
+    story = _get_story_or_404(repo, project_id)
+    return _story_out(story, settings, _warnings(story, settings))
+
+
+@app.put("/api/v1/projects/{project_id}")
+def update_project(project_id: str, payload: StoryIn, repo: Repo, settings: Conf):
+    """Enregistre les modifications de l'utilisateur (texte, ordre, favoris, style)."""
+    _get_story_or_404(repo, project_id)
+    story = repair_story(_story_in(payload.story, settings), settings)
+    texts = [p.dialogue for p in story.panels()] + [p.description_visuelle for p in story.panels()]
+    _check_safe(story.title, *texts)
+    repo.update_project(project_id, story, label="modification")
+    return _story_out(story, settings, _warnings(story, settings))
+
+
+@app.delete("/api/v1/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(project_id: str, repo: Repo):
+    if not repo.delete_project(project_id):
+        raise HTTPException(status_code=404, detail="Projet introuvable")
+
+
+@app.post("/api/v1/projects/{project_id}/duplicate", response_model=ProjectOut)
+def duplicate_project(project_id: str, repo: Repo):
+    new_id = repo.duplicate_project(project_id)
+    if new_id is None:
+        raise HTTPException(status_code=404, detail="Projet introuvable")
+    story = repo.get_project(new_id)
+    return {"id": new_id, "title": story.title, "status": "draft"}
+
+
+@app.get("/api/v1/projects/{project_id}/versions")
+def list_versions(project_id: str, repo: Repo):
+    _get_story_or_404(repo, project_id)
+    return repo.list_versions(project_id)
+
+
+@app.post("/api/v1/projects/{project_id}/versions/{version_id}/restore")
+def restore_version(project_id: str, version_id: str, repo: Repo, settings: Conf):
+    story = repo.restore_version(project_id, version_id)
+    if story is None:
+        raise HTTPException(status_code=404, detail="Version introuvable")
+    return _story_out(story, settings, _warnings(story, settings))
+
+
+# ---------------------------------------------------------------------------
+# Génération : scénario, portraits, case par case, révision, démo
+# ---------------------------------------------------------------------------
+
+
 @app.post("/api/v1/generate", response_model=dict)
-def generate_story(payload: GenerationIn, repo: Annotated[Repository, Depends(get_repository)]):
-    settings = get_settings()
-    text_provider = build_text_provider(settings)
-    image_provider = build_image_provider(settings)
-    generator = StoryGenerator(
-        text_provider,
-        image_provider,
-        repo,
-        settings,
-    )
-    brief = StoryBrief(
-        idea=payload.idea,
-        genre=payload.genre,  # type: ignore[arg-type]
-        style=payload.style,  # type: ignore[arg-type]
-        audience=payload.audience,  # type: ignore[arg-type]
-        language=payload.language,  # type: ignore[arg-type]
-        panel_count=payload.panel_count,
-    )
+def generate_story(payload: GenerationIn, repo: Repo, settings: Conf):
+    _check_safe(payload.idea)
+    brief = StoryBrief(**payload.model_dump(exclude={"with_images"}))
+    generator = _generator(settings, repo)
     try:
-        story = generator.generate(brief)
-        issues = validate_story(story, settings)
-        if issues:
-            raise HTTPException(
-                status_code=422,
-                detail={
-                    "message": "Problèmes détectés dans le scénario généré",
-                    "issues": [
-                        {
-                            "code": i.code,
-                            "message": i.message,
-                            "panel_index": i.panel_index,
-                        }
-                        for i in issues
-                    ],
-                },
-            )
-    except HTTPException:
-        raise
+        story = generator.generate(brief, with_images=payload.with_images)
+    except ProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=_provider_message(exc)
+        ) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    result = story.model_dump()
-    media_root = (settings.data_dir / "media").resolve()
-    for scene in result["scenes"]:
-        for panel in scene["panels"]:
-            if not panel.get("image_path"):
-                continue
-            image_path = Path(panel["image_path"]).resolve()
-            try:
-                relative = image_path.relative_to(media_root)
-            except ValueError:
-                relative = Path(image_path.name)
-            panel["image_url"] = f"/media/{relative.as_posix()}"
+    # Les problèmes restants sont des avertissements : l'histoire n'est jamais perdue.
+    warnings = _warnings(story, settings)
+    engine = getattr(generator.text_provider, "last_engine", None)
+    if engine in ("ollama", "secours"):
+        warnings.insert(0, {
+            "code": "moteur_secours",
+            "message": (
+                "Gemini indisponible : scénario écrit par Ollama (modèle local)."
+                if engine == "ollama"
+                else "Gemini et Ollama indisponibles : scénario d'exemple de secours, "
+                "sans rapport avec votre idée. Relancez plus tard."
+            ),
+            "panel_index": None,
+        })
+    return _story_out(story, settings, warnings)
+
+
+def _check_image_quota(repo: Repository, project_id: str, settings: Settings) -> None:
+    if repo.count_images(project_id) >= settings.max_images_per_project:
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                f"Limite de {settings.max_images_per_project} images atteinte pour ce "
+                "projet (quota et coût des API)."
+            ),
+        )
+
+
+@app.post("/api/v1/projects/{project_id}/portraits")
+def generate_portraits(project_id: str, repo: Repo, settings: Conf):
+    story = _get_story_or_404(repo, project_id)
+    _check_image_quota(repo, project_id, settings)
+    _generator(settings, repo).generate_portraits(story)
+    repo.update_project(project_id, story, label="portraits", snapshot=False)
+    return _story_out(story, settings)
+
+
+@app.post("/api/v1/projects/{project_id}/panels/{numero}/generate")
+def generate_panel(
+    project_id: str, numero: int, repo: Repo, settings: Conf, new_version: bool = True
+):
+    """Illustre ou régénère une seule case sans toucher au reste du projet."""
+    story = _get_story_or_404(repo, project_id)
+    _check_image_quota(repo, project_id, settings)
+    try:
+        panel = _generator(settings, repo).generate_panel(story, numero, new_version=new_version)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Case {numero} introuvable") from exc
+    # Plusieurs cases s'impriment en parallèle : on relit le projet et on ne
+    # remplace que cette case, sous verrou, pour ne perdre aucune autre image.
+    with _SAVE_LOCK:
+        fresh = _get_story_or_404(repo, project_id)
+        for scene in fresh.scenes:
+            for index, item in enumerate(scene.panels):
+                if item.numero == panel.numero:
+                    scene.panels[index] = panel
+        repo.update_project(project_id, fresh, label=f"case {numero}", snapshot=new_version)
+        story = fresh
+    result = _story_out(story, settings)
+    result["panel"] = next(
+        p for scene in result["scenes"] for p in scene["panels"] if p["numero"] == panel.numero
+    )
     return result
+
+
+@app.post("/api/v1/projects/{project_id}/review", response_model=Review)
+def review_project(project_id: str, repo: Repo, settings: Conf):
+    """Assistant de révision : propositions à accepter ou refuser (BF-25)."""
+    story = _get_story_or_404(repo, project_id)
+    language = story.brief.language if story.brief else "fr"
+    slim = {
+        "title": story.title,
+        "synopsis": story.synopsis,
+        "cases": [
+            {"numero": p.numero, "dialogue": p.dialogue, "description_visuelle": p.description_visuelle}
+            for p in story.panels()
+        ],
+    }
+    prompt = build_review_prompt(json.dumps(slim, ensure_ascii=False), language)
+    try:
+        raw = build_text_provider(settings).generate_json(prompt, Review)
+        review = Review.model_validate(raw)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=_provider_message(exc)) from exc
+    numeros = {p.numero for p in story.panels()}
+    review.suggestions = [
+        s for s in review.suggestions
+        if s.panel_numero in numeros and not blocked_terms(s.proposition)
+    ]
+    return review
+
+
+@app.post("/api/v1/demo")
+def load_demo(repo: Repo, settings: Conf):
+    """Charge le projet de démonstration pré-généré (réseau ou quota indisponible)."""
+    story = load_demo_story(settings.data_dir / "media" / "demo")
+    story.project_id = repo.save_project(story)
+    return _story_out(story, settings, [])
+
+
+# ---------------------------------------------------------------------------
+# Modèles génératifs maison : VAE de palettes, DCGAN de trames
+# ---------------------------------------------------------------------------
+
+
+class PaletteIn(BaseModel):
+    z: list[float] = Field(min_length=2, max_length=2)
+
+
+@app.get("/api/v1/generative/palette-map")
+def palette_map():
+    """Carte de l'espace latent 2D du VAE : une palette décodée par point de la grille."""
+    from storyworld.generative.palette_vae import latent_map
+
+    return latent_map()
+
+
+@app.post("/api/v1/projects/{project_id}/palette")
+def set_palette(project_id: str, payload: PaletteIn, repo: Repo, settings: Conf):
+    """Déplace la BD dans l'espace latent : le décodeur du VAE donne la nouvelle palette."""
+    from storyworld.generative.palette_vae import decode
+
+    z = [max(-3.0, min(3.0, round(v, 3))) for v in payload.z]
+    with _SAVE_LOCK:
+        story = _get_story_or_404(repo, project_id)
+        story.palette_z, story.palette = z, decode(z)
+        repo.update_project(project_id, story, label="palette", snapshot=False)
+    return _story_out(story, settings)
+
+
+@app.post("/api/v1/projects/{project_id}/trame")
+def reroll_trame(project_id: str, repo: Repo, settings: Conf):
+    """Nouveau vecteur de bruit z pour le DCGAN : nouvelle trame de couverture."""
+    import random
+
+    with _SAVE_LOCK:
+        story = _get_story_or_404(repo, project_id)
+        story.trame_seed = random.randrange(1_000_000)
+        repo.update_project(project_id, story, label="trame", snapshot=False)
+    return _story_out(story, settings)
+
+
+@app.get("/api/v1/projects/{project_id}/trame.png")
+def trame_png(project_id: str, repo: Repo, w: int = 512, h: int = 512):
+    """Texture générée par le DCGAN, teintée avec la palette du VAE."""
+    from storyworld.generative.screentone_gan import texture_png
+
+    story = _get_story_or_404(repo, project_id)
+    ink, paper = trame_colors(story)
+    try:
+        png = texture_png(
+            story.trame_seed or 0, size=(max(64, min(w, 1600)), max(64, min(h, 1600))),
+            ink=ink, paper=paper,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return Response(png, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+
+
+def trame_colors(story: StoryDraft) -> tuple[str, str]:
+    """Encre = 2e couleur la plus sombre de la palette, papier = la plus claire."""
+    if len(story.palette) >= 2:
+        return story.palette[1], story.palette[-1]
+    return "#1f1a17", "#f4efe6"
+
+
+@app.get("/api/v1/stats")
+def generation_stats(repo: Repo):
+    """Durée moyenne et taux d'échec des générations (évaluation)."""
+    return repo.generation_stats()
 
 
 # ---------------------------------------------------------------------------
@@ -189,13 +558,9 @@ def generate_story(payload: GenerationIn, repo: Annotated[Repository, Depends(ge
 # ---------------------------------------------------------------------------
 
 
-def _flatten_panels(story: StoryDraft):
-    return [panel for scene in story.scenes for panel in scene.panels]
-
-
 def _panel_images(story: StoryDraft) -> dict[int, Path]:
     images: dict[int, Path] = {}
-    for index, panel in enumerate(_flatten_panels(story), start=1):
+    for index, panel in enumerate(story.panels(), start=1):
         if panel.image_path:
             path = Path(panel.image_path)
             if path.exists():
@@ -218,16 +583,13 @@ def _get_story_or_404(repo: Repository, project_id: str) -> StoryDraft:
 
 
 @app.get("/api/v1/projects/{project_id}/export/pdf")
-def export_project_pdf(
-    project_id: str,
-    repo: Annotated[Repository, Depends(get_repository)],
-):
+def export_project_pdf(project_id: str, repo: Repo, settings: Conf):
     story = _get_story_or_404(repo, project_id)
-    settings = get_settings()
     export_dir = settings.data_dir / "exports" / project_id
 
     pages = Composer().compose_story(story, _panel_images(story), export_dir)
     pdf_path = Exporter().export_pdf(story, pages, export_dir / "story.pdf")
+    repo.log_export(project_id, "pdf", str(pdf_path))
 
     return FileResponse(
         pdf_path,
@@ -237,17 +599,14 @@ def export_project_pdf(
 
 
 @app.get("/api/v1/projects/{project_id}/export/images")
-def export_project_images(
-    project_id: str,
-    repo: Annotated[Repository, Depends(get_repository)],
-):
+def export_project_images(project_id: str, repo: Repo, settings: Conf):
     story = _get_story_or_404(repo, project_id)
-    settings = get_settings()
     export_dir = settings.data_dir / "exports" / project_id
 
     zip_path = Exporter().export_png_zip(
         story, _panel_images(story), export_dir / "images.zip"
     )
+    repo.log_export(project_id, "zip", str(zip_path))
     return FileResponse(
         zip_path,
         media_type="application/zip",
@@ -267,7 +626,20 @@ class LabTrainIn(BaseModel):
     latent_dim: int = 16
 
 
-def _lab_samples(settings: Settings) -> dict:
+def _diffusion_samples(repo: Repository, media_root: Path, limit: int = 2) -> list[str]:
+    """Dernières cases réellement dessinées par un modèle de diffusion (FLUX)."""
+    found = []
+    for item in repo.list_projects()[:20]:
+        story = repo.get_project(item["id"])
+        for panel in story.panels() if story else []:
+            path = Path(panel.image_path) if panel.image_path else None
+            if panel.moteur.startswith("FLUX") and path and path.exists():
+                found.append(path)
+    found.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+    return [_to_url(str(path), media_root) for path in found[:limit]]
+
+
+def _lab_samples(settings: Settings, repo: Repository) -> dict:
     lab_dir = settings.data_dir / "lab"
     vae_samples = {
         "reconstructions": "/lab-media/vae_reconstructions.png",
@@ -278,7 +650,27 @@ def _lab_samples(settings: Settings) -> dict:
     dcgan_samples = {"samples": "/lab-media/dcgan_samples.png"}
     dcgan_available = (lab_dir / "dcgan_samples.png").exists()
 
+    media_root = (settings.data_dir / "media").resolve()
+    recent = _diffusion_samples(repo, media_root)
+    from storyworld.generative.palette_vae import WEIGHTS
+
+    in_app = _read_json(WEIGHTS.parent / "history.json") or {}
     return {
+        "in_app": {
+            "palette_vae": {
+                "history": in_app.get("palette_vae"),
+                "map": "/generative-media/palette_latent_map.png",
+            },
+            "screentone_dcgan": {
+                "history": in_app.get("screentone_dcgan"),
+                "samples": "/generative-media/screentone_samples.png",
+            },
+        },
+        "diffusion": {
+            "available": bool(recent),
+            "provider": settings.image_provider,
+            "samples": recent,
+        },
         "vae": {
             "available": vae_available,
             "samples": vae_samples if vae_available else {},
@@ -302,15 +694,19 @@ def _read_json(path: Path) -> dict | None:
 
 
 @app.get("/api/v1/lab/status")
-def lab_status():
-    return _lab_samples(get_settings())
+def lab_status(settings: Annotated[Settings, Depends(get_settings)], repo: Repo):
+    return _lab_samples(settings, repo)
 
 
 @app.post("/api/v1/lab/train/{model}")
-def lab_train(model: Literal["vae", "dcgan"], payload: LabTrainIn | None = None):
+def lab_train(
+    model: Literal["vae", "dcgan"],
+    settings: Annotated[Settings, Depends(get_settings)],
+    payload: LabTrainIn | None = None,
+):
     payload = payload or LabTrainIn()
-    settings = get_settings()
-    lab_dir = settings.data_dir / "lab"
+    # Démo courte dans un sous-dossier : elle n'écrase jamais l'entraînement complet.
+    lab_dir = settings.data_dir / "lab" / "demo"
     lab_dir.mkdir(parents=True, exist_ok=True)
 
     epochs = max(1, min(payload.epochs, 3))
@@ -336,8 +732,8 @@ def lab_train(model: Literal["vae", "dcgan"], payload: LabTrainIn | None = None)
         samples = save_vae_samples(vae, loader, lab_dir, device)
         history_path = lab_dir / "vae_history.json"
         sample_urls = {
-            "reconstructions": "/lab-media/vae_reconstructions.png",
-            "interpolation": "/lab-media/vae_interpolation.png",
+            "reconstructions": "/lab-media/demo/vae_reconstructions.png",
+            "interpolation": "/lab-media/demo/vae_interpolation.png",
         }
     else:
         generator = DCGANGenerator(latent_dim=latent_dim)
@@ -353,9 +749,7 @@ def lab_train(model: Literal["vae", "dcgan"], payload: LabTrainIn | None = None)
         )
         samples = {"samples": save_dcgan_samples(generator, lab_dir, device)}
         history_path = lab_dir / "dcgan_history.json"
-        sample_urls = {"samples": "/lab-media/dcgan_samples.png"}
-
-    import json
+        sample_urls = {"samples": "/lab-media/demo/dcgan_samples.png"}
 
     history_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
     return {

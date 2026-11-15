@@ -21,6 +21,13 @@ _FONT_CANDIDATES = {
 }
 
 
+def _mix(base: str, color: str, amount: float) -> str:
+    """Mélange deux couleurs hexadécimales (amount = part de ``color``)."""
+    a = [int(base[i : i + 2], 16) for i in (1, 3, 5)]
+    b = [int(color[i : i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * amount):02x}" for x, y in zip(a, b))
+
+
 class Composer:
     """Compose des pages A4 (150 DPI) avec 4 cases maximum par page."""
 
@@ -98,7 +105,7 @@ class Composer:
         output_path: Path,
     ) -> None:
         width, height = self.PAGE_SIZE
-        page = Image.new("RGB", self.PAGE_SIZE, "white")
+        page = self._paper(story)
         draw = ImageDraw.Draw(page)
 
         top = self.MARGIN
@@ -155,7 +162,26 @@ class Composer:
         draw.line(
             (self.MARGIN, top, width - self.MARGIN, top), fill=(209, 213, 219), width=2
         )
+        # Palette décodée par le VAE : nuancier imprimé sous l'en-tête.
+        for index, color in enumerate(story.palette[:5]):
+            x = width - self.MARGIN - (5 - index) * 34
+            draw.rectangle((x, top + 6, x + 30, top + 18), fill=color)
         return top + 26
+
+    def _paper(self, story: StoryDraft) -> Image.Image:
+        """Papier de la planche : trame du DCGAN très claire, ou blanc à défaut."""
+        if story.trame_seed is None or len(story.palette) < 2:
+            return Image.new("RGB", self.PAGE_SIZE, "white")
+        try:
+            from storyworld.generative.screentone_gan import texture
+
+            paper = "#ffffff"
+            return texture(
+                story.trame_seed, size=self.PAGE_SIZE, ink=_mix(paper, story.palette[1], 0.12),
+                paper=paper, scale=3,
+            )
+        except Exception:  # noqa: BLE001 — poids absents : papier blanc
+            return Image.new("RGB", self.PAGE_SIZE, "white")
 
     def _draw_panel(
         self,
@@ -189,7 +215,9 @@ class Composer:
         draw.rectangle((x, y, x + width, y + height), outline=(17, 24, 39), width=4)
 
         if panel.dialogue and panel.dialogue.strip():
-            self._draw_bubble(draw, panel.dialogue.strip(), x, y, width)
+            # Même règle que l'interface : côté du locuteur, sinon alternance.
+            side = panel.bulle or ("gauche" if panel.numero % 2 else "droite")
+            self._draw_bubble(draw, panel.dialogue.strip(), x, y, width, side)
 
     def _draw_bubble(
         self,
@@ -198,11 +226,12 @@ class Composer:
         panel_x: int,
         panel_y: int,
         panel_width: int,
+        side: str = "gauche",
     ) -> None:
         font = self._font(20)
         padding = 16
         line_height = 28
-        max_text_width = panel_width - 2 * padding - 24
+        max_text_width = int(panel_width * 0.72) - 2 * padding
 
         lines = self._wrap(dialogue, font, max_text_width)[:5]
         if not lines:
@@ -212,8 +241,23 @@ class Composer:
         bubble_width = min(panel_width - 24, text_width + 2 * padding)
         bubble_height = len(lines) * line_height + 2 * padding
 
-        bubble_x = panel_x + (panel_width - bubble_width) // 2
+        inset = 18
+        bubble_x = (
+            panel_x + inset
+            if side == "gauche"
+            else panel_x + panel_width - inset - bubble_width
+        )
         bubble_y = panel_y + 16
+        # Queue de la bulle, orientée vers le locuteur.
+        tail_x = bubble_x + 34 if side == "gauche" else bubble_x + bubble_width - 34
+        lean = -14 if side == "gauche" else 14
+        tail = [
+            (tail_x - 12, bubble_y + bubble_height - 3),
+            (tail_x + 12, bubble_y + bubble_height - 3),
+            (tail_x + lean, bubble_y + bubble_height + 24),
+        ]
+        draw.polygon(tail, fill=(255, 255, 255), outline=(17, 24, 39))
+        draw.line([tail[0], tail[2], tail[1]], fill=(17, 24, 39), width=3)
         draw.rounded_rectangle(
             (
                 bubble_x,
@@ -258,7 +302,13 @@ class Composer:
         self, text: str, font: ImageFont.FreeTypeFont, max_width: int
     ) -> list[str]:
         """Découpe un texte en lignes qui tiennent dans ``max_width``."""
-        words = text.split()
+        words: list[str] = []
+        for token in text.split():
+            # Ponctuation française détachée (« fleurs ! ») : jamais seule en début de ligne.
+            if words and token in {"!", "?", ":", ";", "»", "!!", "?!", "!?", "..."}:
+                words[-1] += f" {token}"
+            else:
+                words.append(token)
         if not words:
             return []
 

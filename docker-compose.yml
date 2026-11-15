@@ -1,0 +1,19 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: storyworld-api
+    ports:
+      - "8000:8000"
+    environment:
+      - STORYWORLD_TEXT_PROVIDER=mock
+      - STORYWORLD_IMAGE_PROVIDER=mock
+      - STORYWORLD_DATA_DIR=/app/data
+    volumes:
+      - storyworld-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  storyworld-data:
+

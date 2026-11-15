@@ -65,3 +65,45 @@ def test_image_prompt_varie_selon_style():
     p_manga = build_image_prompt(scene, character, "manga", panel_index=1)
     p_comics = build_image_prompt(scene, character, "comics", panel_index=1)
     assert p_manga != p_comics
+
+
+def test_image_prompt_retrouve_la_case_par_son_numero_global():
+    character = CharacterDraft(
+        name="Leila", role="héroïne", personnalite="curieuse",
+        vetements="jean", couleurs="bleu", attributs_distinctifs="lunettes",
+    )
+    premier = PanelDraft(
+        numero=3, description_visuelle="Le marché aux épices.",
+        dialogue="Ça sent bon.", personnages=["Leila"],
+    )
+    second = PanelDraft(
+        numero=4, description_visuelle="Le toit-terrasse au coucher du soleil.",
+        dialogue="Quelle vue.", personnages=["Leila"],
+    )
+    scene = SceneDraft(numero=2, description="Deuxième scène.", panels=[premier, second])
+
+    prompt = build_image_prompt(scene, character, "manga", panel_index=3)
+
+    assert "Le marché aux épices." in prompt
+    assert "Le toit-terrasse" not in prompt
+
+
+def test_image_prompt_accepte_la_case_explicite():
+    character = CharacterDraft(
+        name="Leila", role="héroïne", personnalite="curieuse",
+        vetements="jean", couleurs="bleu", attributs_distinctifs="lunettes",
+    )
+    premier = PanelDraft(
+        numero=3, description_visuelle="Le marché aux épices.",
+        dialogue="Ça sent bon.", personnages=["Leila"],
+    )
+    second = PanelDraft(
+        numero=4, description_visuelle="Le toit-terrasse au coucher du soleil.",
+        dialogue="Quelle vue.", personnages=["Leila"],
+    )
+    scene = SceneDraft(numero=2, description="Deuxième scène.", panels=[premier, second])
+
+    prompt = build_image_prompt(scene, character, "manga", panel_index=99, panel=second)
+
+    assert "Le toit-terrasse" in prompt
+    assert "case 4" in prompt

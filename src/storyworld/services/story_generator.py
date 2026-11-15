@@ -1,19 +1,33 @@
-"""Orchestre la génération d'une histoire : texte → validation → images → stockage."""
+"""Orchestre la génération d'une histoire : texte → validation → images → stockage.
+
+Les étapes sont aussi exposées séparément (portraits, une case) pour que
+l'interface affiche chaque case dès qu'elle est prête et puisse relancer une
+seule étape sans perdre le reste du projet.
+"""
 
 from __future__ import annotations
 
+import logging
+import random
+import time
+import zlib
 from pathlib import Path
 
 from storyworld.config import Settings
-from storyworld.domain.models import (
-    CharacterDraft,
-    StoryBrief,
-    StoryDraft,
-)
+from storyworld.domain.models import PanelDraft, StoryBrief, StoryDraft
+from storyworld.domain.validation import repair_story
 from storyworld.providers.base import ImageProvider, TextProvider
 from storyworld.services.image_generator import ImageGenerator
-from storyworld.services.prompt_builder import build_story_prompt
+from storyworld.services.prompt_builder import build_story_prompt, build_story_revision_prompt
 from storyworld.storage import Repository
+
+logger = logging.getLogger(__name__)
+
+
+def _provider_slug(name: str) -> str:
+    """Normalise le nom d'un provider pour un nom de dossier sûr."""
+    slug = "".join(char if char.isalnum() or char in ("-", "_") else "-" for char in name)
+    return slug.strip("-") or "default"
 
 
 class StoryGenerator:
@@ -29,35 +43,180 @@ class StoryGenerator:
         self.repository = repository
         self.settings = settings
 
-    def generate(self, brief: StoryBrief) -> StoryDraft:
-        prompt = self._build_prompt(brief)
-        raw = self.text_provider.generate_json(prompt, StoryDraft)
-        story = StoryDraft.model_validate(raw)
-        self._generate_images(story, brief.style)
+    # -- Scénario -------------------------------------------------------------
+
+    def generate(self, brief: StoryBrief, with_images: bool = True) -> StoryDraft:
+        prompt = build_story_prompt(brief, StoryDraft.model_json_schema())
+        started = time.perf_counter()
+        try:
+            raw = self.text_provider.generate_json(prompt, StoryDraft)
+            story = StoryDraft.model_validate(raw)
+        except Exception:
+            self._log(None, "scenario", prompt, started, "error", self.settings.text_provider)
+            raise
+        story = repair_story(story, self.settings)
+        # Pas de relecture par un moteur de secours (Ollama, scénario de secours).
+        if self.settings.story_revision and not getattr(self.text_provider, "degraded", False):
+            story = self._revise(story, brief)
+        story.brief = brief
+        story.project_id = None
+        apply_generative_style(story, brief)
+        if with_images:
+            self.generate_portraits(story)
+            for panel in story.panels():
+                self._illustrate(story, panel)
         project_id = self.repository.save_project(story)
         story.project_id = project_id
+        self._log(project_id, "scenario", prompt, started, "ok", self.settings.text_provider)
         return story
 
-    def _build_prompt(self, brief: StoryBrief) -> str:
-        return build_story_prompt(brief, StoryDraft.model_json_schema())
+    def _revise(self, story: StoryDraft, brief: StoryBrief) -> StoryDraft:
+        """Relecture par le LLM ; en cas d'échec ou de structure modifiée, l'original reste."""
+        prompt = build_story_revision_prompt(story.model_dump_json(exclude_none=True), brief)
+        started = time.perf_counter()
+        try:
+            revised = StoryDraft.model_validate(
+                self.text_provider.generate_json(prompt, StoryDraft)
+            )
+        except Exception as exc:  # noqa: BLE001 — la relecture est un bonus
+            logger.warning("Relecture du scénario ignorée : %s", exc)
+            self._log(None, "revision", prompt, started, "error", self.settings.text_provider)
+            return story
+        same_shape = [len(s.panels) for s in revised.scenes] == [
+            len(s.panels) for s in story.scenes
+        ] and {c.name for c in revised.characters} == {c.name for c in story.characters}
+        self._log(
+            None, "revision", prompt, started, "ok" if same_shape else "rejected",
+            self.settings.text_provider,
+        )
+        return repair_story(revised, self.settings) if same_shape else story
 
-    def _generate_images(self, story: StoryDraft, style: str) -> None:
-        output_dir: Path = self.settings.data_dir / "media" / "panels"
-        image_gen = ImageGenerator(self.image_provider, output_dir)
-        reference_character: CharacterDraft | None = (
-            story.characters[0] if story.characters else None
+    # -- Images ---------------------------------------------------------------
+
+    def _image_generator(self, kind: str) -> ImageGenerator:
+        # Un sous-dossier par provider : changer de provider ne réutilise pas
+        # par erreur une image mise en cache par un autre moteur.
+        provider_dir = _provider_slug(self.settings.image_provider)
+        output_dir: Path = self.settings.data_dir / "media" / kind / provider_dir
+        return ImageGenerator(self.image_provider, output_dir)
+
+    def generate_portraits(self, story: StoryDraft) -> None:
+        """Portrait de référence de chaque personnage, généré une seule fois (BF-21)."""
+        style = story.brief.style if story.brief else "comics"
+        image_gen = self._image_generator("portraits")
+        for character in story.characters:
+            if character.portrait_path and Path(character.portrait_path).exists():
+                continue
+            started = time.perf_counter()
+            try:
+                character.portrait_path = str(
+                    image_gen.generate_portrait(character, style, story.palette or None)
+                )
+                state = "ok"
+            except Exception as exc:  # noqa: BLE001 — un portrait manquant ne bloque pas l'histoire
+                logger.warning("Portrait impossible pour %s : %s", character.name, exc)
+                state = "error"
+            self._log(
+                story.project_id, "portrait", image_gen.last_prompt, started, state,
+                model=image_gen.last_engine,
+                params={**self._critic_scores(), **image_gen.last_meta},
+            )
+
+    def generate_panel(self, story: StoryDraft, numero: int, *, new_version: bool) -> PanelDraft:
+        """(Re)génère l'illustration d'une seule case (BF-16)."""
+        panel = next((p for p in story.panels() if p.numero == numero), None)
+        if panel is None:
+            raise KeyError(numero)
+        if new_version and panel.image_path:
+            panel.version += 1
+        self._illustrate(story, panel)
+        return panel
+
+    def _illustrate(self, story: StoryDraft, panel: PanelDraft) -> None:
+        scene = next(s for s in story.scenes if any(p is panel for p in s.panels))
+        style = story.brief.style if story.brief else "comics"
+        mood = story.brief.mood if story.brief else ""
+        image_gen = self._image_generator("panels")
+        reference = _reference_portrait(story, panel)
+        started = time.perf_counter()
+        try:
+            path = image_gen.generate_panel_image(
+                scene,
+                story.characters,
+                style,
+                panel.numero,
+                panel=panel,
+                mood=mood,
+                reference=reference,
+                palette=story.palette or None,
+            )
+            panel.image_path = str(path)
+            panel.status = "generated"
+            if image_gen.last_engine:
+                panel.moteur = image_gen.last_engine
+            state = "ok"
+        except Exception as exc:  # noqa: BLE001 — statut passé à "error" en cas d'échec générateur
+            panel.status = "error"
+            state = "error"
+            logger.warning("Illustration impossible pour la case %s : %s", panel.numero, exc)
+        params = self._critic_scores()
+        if params.get("critic_scores"):
+            panel.note_ia = max(params["critic_scores"])
+        elif image_gen.last_engine:
+            panel.note_ia = None  # note d'un ancien moteur, sans objet pour la nouvelle image
+        self._log(
+            story.project_id, "panel", image_gen.last_prompt, started, state,
+            model=image_gen.last_engine, seed=panel.version,
+            params={**params, **image_gen.last_meta},
         )
 
-        for scene in story.scenes:
-            for panel in scene.panels:
-                try:
-                    if reference_character:
-                        path = image_gen.generate_panel_image(
-                            scene, reference_character, style, panel.numero
-                        )
-                        panel.image_path = str(path)
-                        panel.status = "generated"
-                    else:
-                        panel.status = "error"
-                except Exception:  # noqa: BLE001 — statut passé à "error" en cas d'échec générateur
-                    panel.status = "error"
+    def _critic_scores(self) -> dict:
+        """Notes de l'auto-critique du dernier dessin (provider gemini-svg)."""
+        scores = getattr(self.image_provider, "last_scores", None)
+        if not scores:
+            return {}
+        taken = list(scores)
+        scores.clear()
+        return {"critic_scores": taken}
+
+    def _log(
+        self, project_id, target, prompt, started, state, model=None, seed=None, params=None
+    ) -> None:
+        self.repository.log_generation(
+            project_id,
+            target,
+            prompt=prompt,
+            model=model or self.settings.image_provider,
+            seed=seed,
+            params=params or {},
+            duration_s=round(time.perf_counter() - started, 3),
+            status=state,
+        )
+
+
+def apply_generative_style(story: StoryDraft, brief: StoryBrief) -> None:
+    """Palette (VAE de palettes) et trame (DCGAN) d'une nouvelle BD.
+
+    Le point de départ dans l'espace latent du VAE est le centre de l'ambiance
+    choisie, décalé d'un écart propre au titre : deux BD de même ambiance ont
+    des palettes voisines mais différentes.
+    """
+    seed = zlib.crc32(f"{story.title}|{brief.idea}".encode())
+    if story.trame_seed is None:
+        story.trame_seed = random.Random(seed).randrange(1_000_000)
+    if story.palette_z is None:
+        try:
+            from storyworld.generative.palette_vae import palette_for
+
+            story.palette_z, story.palette = palette_for(brief.mood, seed)
+        except Exception as exc:  # noqa: BLE001 — la palette est un bonus de style
+            logger.warning("Palette VAE indisponible : %s", exc)
+
+
+def _reference_portrait(story: StoryDraft, panel: PanelDraft) -> list[Path]:
+    """Portraits des personnages présents dans la case (trois au plus)."""
+    return [
+        Path(character.portrait_path)
+        for character in story.characters
+        if character.name in panel.personnages and character.portrait_path
+    ][:3]

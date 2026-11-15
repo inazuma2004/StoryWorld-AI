@@ -73,4 +73,28 @@ def validate_story(story: StoryDraft, settings: Settings | None = None) -> list[
                         )
                     )
 
+    if not story.debut.strip():
+        issues.append(ValidationIssue("missing_beginning", "Le début de l'histoire est absent."))
+    if not story.conclusion.strip():
+        issues.append(ValidationIssue("missing_conclusion", "La conclusion est absente."))
+
     return issues
+
+
+def repair_story(story: StoryDraft, settings: Settings | None = None) -> StoryDraft:
+    """Répare ce qui peut l'être sans rappeler le LLM.
+
+    Numérote les cases dans l'ordre de lecture et coupe les dialogues trop
+    longs, pour ne jamais perdre une histoire générée pour un détail de forme.
+    """
+    settings = settings or Settings()
+    limit = settings.max_dialogue_chars
+    for scene_index, scene in enumerate(story.scenes, start=1):
+        scene.numero = scene_index
+    for numero, panel in enumerate(story.panels(), start=1):
+        panel.numero = numero
+        dialogue = (panel.dialogue or "").strip()
+        if len(dialogue) > limit:
+            dialogue = dialogue[: limit - 1].rstrip() + "…"
+        panel.dialogue = dialogue
+    return story

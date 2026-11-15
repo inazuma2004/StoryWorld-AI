@@ -103,3 +103,12 @@ def test_wrap_dialogue_respecte_la_largeur():
     assert all(
         composer._text_width(line, font) <= 200 for line in lines
     )
+
+
+def test_wrap_ne_laisse_pas_la_ponctuation_seule():
+    composer = Composer()
+    font = composer._font(20)
+    lines = composer._wrap("Regardez toutes ces magnifiques fleurs !", font, 230)
+
+    assert len(lines) > 1
+    assert all(not line.startswith(("!", "?")) for line in lines)

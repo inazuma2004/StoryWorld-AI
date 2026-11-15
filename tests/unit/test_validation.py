@@ -13,6 +13,8 @@ def _build_story() -> StoryDraft:
     return StoryDraft(
         title="Titre",
         synopsis="Synopsis de test.",
+        debut="Début.",
+        conclusion="Fin.",
         characters=[
             CharacterDraft(
                 name="Leila",

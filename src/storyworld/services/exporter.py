@@ -26,7 +26,8 @@ class Exporter:
 
         pdf = canvas.Canvas(str(output), pagesize=A4)
         pdf.setTitle(story.title)
-        pdf.setAuthor("StoryWorld AI")
+        author = story.brief.author if story.brief and story.brief.author else "StoryWorld AI"
+        pdf.setAuthor(author)
 
         self._draw_text_page(pdf, story)
         pdf.showPage()
@@ -42,6 +43,7 @@ class Exporter:
                 preserveAspectRatio=True,
                 anchor="c",
             )
+            self._ai_notice(pdf)
             pdf.showPage()
 
         pdf.save()
@@ -54,7 +56,13 @@ class Exporter:
 
         pdf.setFont("Helvetica-Bold", 20)
         pdf.drawString(margin, y, story.title)
-        y -= 30
+        y -= 22
+        if story.brief and story.brief.author:
+            pdf.setFont("Helvetica-Oblique", 12)
+            pdf.drawString(margin, y, f"Auteur : {story.brief.author}")
+            y -= 18
+        self._ai_notice(pdf)
+        y -= 8
 
         pdf.setFont("Helvetica", 11)
         for line in textwrap.wrap(story.synopsis, width=95):
@@ -91,6 +99,16 @@ class Exporter:
                     pdf.drawString(margin, y, wrapped)
                     y -= 15
                 y -= 4
+
+    @staticmethod
+    def _ai_notice(pdf: canvas.Canvas) -> None:
+        """Mention obligatoire : contenu généré par IA (charte éthique §16)."""
+        pdf.setFont("Helvetica-Oblique", 8)
+        pdf.setFillGray(0.35)
+        pdf.drawCentredString(
+            A4[0] / 2, 18, "Scénario et illustrations générés par IA — StoryWorld AI"
+        )
+        pdf.setFillGray(0)
 
     def export_png_zip(
         self,

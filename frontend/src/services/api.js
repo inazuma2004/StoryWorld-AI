@@ -80,3 +80,40 @@ export async function listProjects() {
 export async function health() {
   return request("/health");
 }
+
+const json = (method, body) => ({ method, body: body && JSON.stringify(body) });
+
+export const getProject = (id) => request(`/api/v1/projects/${id}`);
+export const updateProject = (id, story) =>
+  request(`/api/v1/projects/${id}`, json("PUT", { story }));
+export const duplicateProject = (id) =>
+  request(`/api/v1/projects/${id}/duplicate`, json("POST"));
+export const listVersions = (id) => request(`/api/v1/projects/${id}/versions`);
+export const restoreVersion = (id, versionId) =>
+  request(`/api/v1/projects/${id}/versions/${versionId}/restore`, json("POST"));
+export const generatePortraits = (id) =>
+  request(`/api/v1/projects/${id}/portraits`, json("POST"));
+export const generatePanel = (id, numero, newVersion = true) =>
+  request(
+    `/api/v1/projects/${id}/panels/${numero}/generate?new_version=${newVersion}`,
+    json("POST"),
+  );
+export const reviewProject = (id) => request(`/api/v1/projects/${id}/review`, json("POST"));
+export const loadDemo = () => request("/api/v1/demo", json("POST"));
+
+export async function deleteProject(id) {
+  const response = await fetch(`${API_BASE}/api/v1/projects/${id}`, { method: "DELETE" });
+  if (!response.ok) throw new Error(`Suppression impossible (HTTP ${response.status})`);
+}
+
+// -- Modèles génératifs maison : VAE de palettes, DCGAN de trames -------------
+export const getEngines = () => request("/api/v1/engines");
+export const getPaletteMap = () => request("/api/v1/generative/palette-map");
+export const setPalette = (id, z) =>
+  request(`/api/v1/projects/${id}/palette`, json("POST", { z }));
+export const rerollTrame = (id) => request(`/api/v1/projects/${id}/trame`, json("POST"));
+/** Texture DCGAN du projet ; la graine dans l'URL invalide le cache du navigateur. */
+export const trameUrl = (story, w = 512, h = 512) =>
+  story?.project_id && story.trame_seed != null
+    ? `${API_BASE}/api/v1/projects/${story.project_id}/trame.png?w=${w}&h=${h}&s=${story.trame_seed}&p=${encodeURIComponent((story.palette || []).join(""))}`
+    : null;

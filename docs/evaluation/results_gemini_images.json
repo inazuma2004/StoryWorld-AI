@@ -1,0 +1,148 @@
+{
+  "summary": {
+    "date": "2026-11-13T17:32:43",
+    "text_provider": "gemini",
+    "image_provider": "gemini-svg",
+    "cases": 8,
+    "json_valid_rate": 1.0,
+    "panel_count_ok_rate": 1.0,
+    "dialogues_ok_rate": 1.0,
+    "structure_ok_rate": 1.0,
+    "mean_scenario_s": 94.22,
+    "generation_stats": {
+      "portrait": {
+        "count": 11,
+        "errors": 0,
+        "mean_s": 18.5,
+        "error_rate": 0.0
+      },
+      "panel": {
+        "count": 32,
+        "errors": 0,
+        "mean_s": 16.01,
+        "error_rate": 0.0
+      },
+      "scenario": {
+        "count": 8,
+        "errors": 0,
+        "mean_s": 94.2,
+        "error_rate": 0.0
+      }
+    },
+    "full_path_rate": 1.0
+  },
+  "rows": [
+    {
+      "idea": "Une étudiante découvre un robot qui protège les jardins de Casablanca",
+      "mode": "guide",
+      "panels_requested": 4,
+      "json_ok": true,
+      "duration_s": 99.85,
+      "panels": 4,
+      "panel_count_ok": true,
+      "dialogues_ok": true,
+      "structure_ok": true,
+      "unknown_characters": false,
+      "images_ok": "4/4",
+      "full_path_ok": true
+    },
+    {
+      "idea": "Un dragon timide apprend à voler au-dessus de l'Atlas",
+      "mode": "express",
+      "panels_requested": 4,
+      "json_ok": true,
+      "duration_s": 142.97,
+      "panels": 4,
+      "panel_count_ok": true,
+      "dialogues_ok": true,
+      "structure_ok": true,
+      "unknown_characters": false,
+      "images_ok": "4/4",
+      "full_path_ok": true
+    },
+    {
+      "idea": "Une station spatiale perd le contact avec la Terre",
+      "mode": "guide",
+      "panels_requested": 5,
+      "json_ok": true,
+      "duration_s": 76.3,
+      "panels": 5,
+      "panel_count_ok": true,
+      "dialogues_ok": true,
+      "structure_ok": true,
+      "unknown_characters": false,
+      "images_ok": "5/5",
+      "full_path_ok": true
+    },
+    {
+      "idea": "Un chat détective enquête sur un tapis volé à Fès",
+      "mode": "guide",
+      "panels_requested": 4,
+      "json_ok": true,
+      "duration_s": 80.9,
+      "panels": 4,
+      "panel_count_ok": true,
+      "dialogues_ok": true,
+      "structure_ok": true,
+      "unknown_characters": false,
+      "images_ok": "4/4",
+      "full_path_ok": true
+    },
+    {
+      "idea": "Comment un paquet de données traverse Internet",
+      "mode": "educatif",
+      "panels_requested": 4,
+      "json_ok": true,
+      "duration_s": 66.27,
+      "panels": 4,
+      "panel_count_ok": true,
+      "dialogues_ok": true,
+      "structure_ok": true,
+      "unknown_characters": false,
+      "images_ok": "4/4",
+      "full_path_ok": true
+    },
+    {
+      "idea": "A young inventor builds a solar bike in Marrakech",
+      "mode": "guide",
+      "panels_requested": 4,
+      "json_ok": true,
+      "duration_s": 177.61,
+      "panels": 4,
+      "panel_count_ok": true,
+      "dialogues_ok": true,
+      "structure_ok": true,
+      "unknown_characters": false,
+      "images_ok": "4/4",
+      "full_path_ok": true
+    },
+    {
+      "idea": "Les bons réflexes face à un courriel d'hameçonnage",
+      "mode": "educatif",
+      "panels_requested": 3,
+      "json_ok": true,
+      "duration_s": 44.72,
+      "panels": 3,
+      "panel_count_ok": true,
+      "dialogues_ok": true,
+      "structure_ok": true,
+      "unknown_characters": false,
+      "images_ok": "3/3",
+      "full_path_ok": true
+    },
+    {
+      "idea": "Le Petit Poucet sème des cailloux blancs pour retrouver sa maison",
+      "mode": "adaptation",
+      "panels_requested": 4,
+      "json_ok": true,
+      "duration_s": 65.11,
+      "panels": 4,
+      "panel_count_ok": true,
+      "dialogues_ok": true,
+      "structure_ok": true,
+      "unknown_characters": false,
+      "images_ok": "4/4",
+      "full_path_ok": true
+    }
+  ]
+}

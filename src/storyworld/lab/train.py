@@ -60,7 +60,7 @@ def train_vae(
     model.to(device)
     model.train()
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
-    history: dict[str, list[float]] = {"loss": [], "reconstruction": [], "kl": []}
+    history: dict[str, list[float]] = {"loss": [], "reconstruction": [], "kl": [], "mse": []}
 
     for _epoch in range(epochs):
         for batch_index, (images, _labels) in enumerate(dataloader):
@@ -82,6 +82,7 @@ def train_vae(
             history["loss"].append(float(loss.item()))
             history["reconstruction"].append(float(reconstruction_loss.item()))
             history["kl"].append(float(kl_loss.item()))
+            history["mse"].append(float(F.mse_loss(reconstruction, images).item()))
 
             if limit_batches is not None and batch_index + 1 >= limit_batches:
                 break
@@ -125,7 +126,10 @@ def train_dcgan(
         discriminator.parameters(), lr=lr, betas=(0.5, 0.999)
     )
     latent_dim = generator.latent_dim
-    history: dict[str, list[float]] = {"d_loss": [], "g_loss": []}
+    history: dict[str, list[float]] = {"d_loss": [], "g_loss": [], "diversity": []}
+    # Bruit fixe : la diversité des mêmes 64 échantillons est suivie à chaque epoch.
+    # Une diversité qui s'effondre vers 0 signale un mode collapse.
+    fixed_noise = torch.randn(64, latent_dim, device=device)
 
     for _epoch in range(epochs):
         for batch_index, (images, _labels) in enumerate(dataloader):
@@ -157,6 +161,8 @@ def train_dcgan(
 
             if limit_batches is not None and batch_index + 1 >= limit_batches:
                 break
+
+        history["diversity"].append(sample_diversity(generator, fixed_noise))
 
     if checkpoint_path is not None:
         checkpoint_path = Path(checkpoint_path)
@@ -271,6 +277,17 @@ def main(argv: list[str] | None = None) -> int:
     for name, path in samples.items():
         print(f"{name}: {path}")
     return 0
+
+
+
+def sample_diversity(generator: DCGANGenerator, noise: torch.Tensor) -> float:
+    """Écart-type moyen entre échantillons : proche de 0 = mode collapse."""
+    was_training = generator.training
+    generator.eval()
+    with torch.no_grad():
+        samples = generator(noise)
+    generator.train(was_training)
+    return float(samples.std(dim=0).mean().item())
 
 
 if __name__ == "__main__":

@@ -1,0 +1,136 @@
+{
+  "title": "Le Gardien des Jardins de Casablanca",
+  "synopsis": "Une jeune étudiante découvre par hasard un robot bienveillant qui protège les magnifiques jardins secrets de Casablanca, entamant avec lui une aventure merveilleuse.",
+  "debut": "Lina se promène dans un jardin secret de Casablanca et remarque un mouvement étrange derrière les buissons.",
+  "developpement": "Elle découvre un robot métallique amical qui prend soin des fleurs et lui demande de l'aide pour arroser.",
+  "conclusion": "Ensemble, ils font fleurir tout le jardin et deviennent de merveilleux amis protecteurs de la nature.",
+  "characters": [
+    {
+      "name": "Lina",
+      "age": "12 ans",
+      "apparence": "fille de 12 ans, mince, peau mate, cheveux châtains attachés en queue de cheval, visage ovale, grands yeux verts, sourcils expressifs.",
+      "role": "Héroïne curieuse",
+      "personnalite": "Curieuse, énergique, douce",
+      "vetements": "un t-shirt blanc et un jean bleu",
+      "couleurs": "blanc, bleu, vert",
+      "attributs_distinctifs": "porte un sac à dos rouge",
+      "look_en": "girl of 12 years, slim, tan skin, brown ponytail, oval face, big green eyes, white t-shirt, blue jeans, red backpack, manga style",
+      "portrait_path": "112b42652c084631.png"
+    },
+    {
+      "name": "Robo-Flora",
+      "age": "Inconnu",
+      "apparence": "robot compact en métal blanc et vert, yeux lumineux bleus, bras articulés avec des petits outils de jardinage.",
+      "role": "Protecteur du jardin",
+      "personnalite": "Bienveillant, protecteur, joueur",
+      "vetements": "coque métallique étanche",
+      "couleurs": "blanc et vert lumineux",
+      "attributs_distinctifs": "une fleur mécanique sur le sommet de la tête",
+      "look_en": "compact robot, white and green metal body, glowing blue eyes, articulated arms, mechanical flower on head, cute manga style",
+      "portrait_path": "7c2c32a8605d05c2.png"
+    }
+  ],
+  "scenes": [
+    {
+      "numero": 1,
+      "description": "Lina découvre le jardin et aperçoit le robot.",
+      "ambiance": "joyeuse",
+      "panels": [
+        {
+          "numero": 1,
+          "description_visuelle": "Lina est à gauche, émerveillée, regardant vers la droite dans un jardin ensoleillé de Casablanca rempli de fleurs colorées.",
+          "cadrage": "plan large",
+          "dialogue": "Regardez toutes ces magnifiques fleurs !",
+          "personnages": [
+            "Lina"
+          ],
+          "status": "generated",
+          "image_path": "d7afc34b3811e62b.png",
+          "version": 1,
+          "favori": false,
+          "bulle": "gauche",
+          "note_ia": null,
+          "visual_en": "A young girl standing on the left in a sunny Casablanca garden full of colorful flowers, looking amazed to the right, manga style.",
+          "moteur": "FLUX.1-Kontext-dev"
+        },
+        {
+          "numero": 2,
+          "description_visuelle": "Robo-Flora sort des buissons à droite, saluant timidement Lina avec un grand sourire lumineux sur son écran facial.",
+          "cadrage": "plan moyen",
+          "dialogue": "Bonjour jeune amie !",
+          "personnages": [
+            "Robo-Flora"
+          ],
+          "status": "generated",
+          "image_path": "bb65ee01c951d5a6.png",
+          "version": 2,
+          "favori": false,
+          "bulle": "droite",
+          "note_ia": null,
+          "visual_en": "A friendly small white and green robot emerging from bushes on the right, waving hello with glowing blue eyes, manga style.",
+          "moteur": "FLUX.1-Kontext-dev"
+        },
+        {
+          "numero": 3,
+          "description_visuelle": "Gros plan sur Lina surprise et ravie, les yeux grands ouverts, posant ses mains sur ses joues, placée à gauche.",
+          "cadrage": "gros plan",
+          "dialogue": "Oh ! Un robot !",
+          "personnages": [
+            "Lina"
+          ],
+          "status": "generated",
+          "image_path": "aa7d58f34338d13c.png",
+          "version": 1,
+          "favori": false,
+          "bulle": "gauche",
+          "note_ia": null,
+          "visual_en": "Close up on a young girl's surprised and happy face on the left, wide green eyes, manga style.",
+          "moteur": "FLUX.1-Kontext-dev"
+        },
+        {
+          "numero": 4,
+          "description_visuelle": "Lina à gauche et Robo-Flora à droite arrosent ensemble une grande rangée de fleurs sous un soleil éclatant.",
+          "cadrage": "plan américain",
+          "dialogue": "On s'occupe du jardin !",
+          "personnages": [
+            "Lina",
+            "Robo-Flora"
+          ],
+          "status": "generated",
+          "image_path": "077a329e77add725.png",
+          "version": 1,
+          "favori": false,
+          "bulle": "gauche",
+          "note_ia": null,
+          "visual_en": "A girl on the left and a robot on the right watering flowers together under a bright sun, smiling, manga style.",
+          "moteur": "FLUX.1-Kontext-dev"
+        }
+      ]
+    }
+  ],
+  "project_id": null,
+  "brief": {
+    "idea": "Une étudiante découvre un robot qui protège les jardins de Casablanca",
+    "genre": "aventure",
+    "style": "manga",
+    "audience": "enfant",
+    "language": "fr",
+    "panel_count": 4,
+    "mode": "guide",
+    "mood": "joyeuse",
+    "author": "Lamzouri Ishak & Amrani Ismail"
+  },
+  "favori": false,
+  "palette_z": [
+    1.708,
+    -0.52
+  ],
+  "palette": [
+    "#5573c2",
+    "#aba95c",
+    "#d5b535",
+    "#4fe4ae",
+    "#f8e9d4"
+  ],
+  "trame_seed": 928019
+}

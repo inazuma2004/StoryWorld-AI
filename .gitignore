@@ -32,3 +32,15 @@ frontend/.vite/
 # OS
 .DS_Store
 Thumbs.db
+
+# Graphify
+graphify-out/
+
+
+# Livrables à versionner malgré les règles *.png / *.pt
+!src/storyworld/generative/weights/*.pt
+!src/storyworld/generative/weights/*.png
+!docs/evaluation/*.png
+
+# Vidéo de démonstration (24 Mo, livrée à part)
+docs/video/

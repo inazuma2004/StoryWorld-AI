@@ -18,12 +18,28 @@ class MockTextProvider:
         self, prompt: str, schema: type[Any], *, timeout: float = 60.0
     ) -> dict:
         del prompt, timeout  # non utilisé par le Mock
+        if getattr(schema, "__name__", "") == "Review":
+            return {
+                "suggestions": [
+                    {
+                        "panel_numero": 2,
+                        "champ": "dialogue",
+                        "proposition": "Hé… tu m'entends ? Tes yeux brillent encore !",
+                        "raison": "Dialogue plus vivant, qui montre la surprise.",
+                    }
+                ]
+            }
         return {
             "title": "Le robot du jardin",
             "synopsis": "Une étudiante découvre un robot abandonné dans un jardin de Casablanca et décide de le réparer.",
+            "debut": "Leila explore les ruelles de Casablanca et trouve un robot abandonné.",
+            "developpement": "Elle répare le robot avec ses outils malgré les étincelles.",
+            "conclusion": "Le robot réparé repart protéger les jardins, et remercie Leila.",
             "characters": [
                 {
                     "name": "Leila",
+                    "age": "19 ans",
+                    "apparence": "jeune femme mince, peau mate, cheveux noirs en queue de cheval, visage ovale",
                     "role": "héroïne",
                     "personnalite": "curieuse et déterminée",
                     "vetements": "sweat à capuche et jean",
@@ -32,6 +48,8 @@ class MockTextProvider:
                 },
                 {
                     "name": "Robot",
+                    "age": "inconnu",
+                    "apparence": "robot humanoïde d'un mètre, corps arrondi en métal argenté",
                     "role": "compagnon",
                     "personnalite": "calme et serviable",
                     "vetements": "corps métallique argenté",
@@ -47,6 +65,8 @@ class MockTextProvider:
                         {
                             "numero": 1,
                             "description_visuelle": "Ruelle étroite, murs ocre, lumière orangée, Leila de dos.",
+                            "cadrage": "plan large",
+                            "bulle": "gauche",
                             "dialogue": "Il parait que quelque chose traine ici.",
                             "personnages": ["Leila"],
                         }
@@ -106,12 +126,14 @@ class MockImageProvider:
         seed: int | None = None,
     ) -> bytes:
         self.call_count += 1
-        del prompt, seed
+        import hashlib
         import io
 
         from PIL import Image
 
-        img = Image.new("RGB", size, color=(200, 200, 200))
+        # Teinte dérivée du prompt et de la graine : deux cases restent distinguables.
+        digest = hashlib.sha256(f"{prompt}#{seed}".encode()).digest()
+        img = Image.new("RGB", size, color=tuple(140 + b % 100 for b in digest[:3]))
         buffer = io.BytesIO()
         img.save(buffer, format="PNG")
         return buffer.getvalue()
