@@ -212,8 +212,7 @@ def engines(settings: Annotated[Settings, Depends(get_settings)]):
     cloudflare = bool(settings.cloudflare_account_id and settings.cloudflare_api_token)
     image = {
         "auto": (["FLUX (Cloudflare)"] if cloudflare else [])
-        + ["FLUX (Hugging Face)"]
-        + (["gemini-svg"] if gemini else []),
+        + ["FLUX (Hugging Face)"],
         "flux": ["FLUX (Hugging Face)"],
         "cloudflare": ["FLUX (Cloudflare)"],
     }.get(settings.image_provider, [settings.image_provider])
