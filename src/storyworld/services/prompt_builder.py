@@ -313,7 +313,9 @@ DIFFUSION_MOODS = {
     "dramatique": "dramatic mood, strong contrast, tight framing",
 }
 
-DIFFUSION_BANS = "no text, no letters, no speech bubbles, no captions, no panel border, no frame"
+# « comic » pousse FLUX à lettrer : l'interdiction doit être explicite et répétée.
+# FLUX schnell ignore les négations : nommer « speech bubbles » les fait apparaître.
+DIFFUSION_BANS = "pure artwork with nothing written anywhere, no borders"
 
 
 def _short_sheet(character: CharacterDraft) -> str:
@@ -332,7 +334,22 @@ def palette_clause(palette: list[str] | None) -> str:
         return ""
     from storyworld.generative.palette_vae import describe
 
-    return f"Color palette: {', '.join(describe(palette))}. "
+    # Noms seuls : un code « #e2cfb9 » serait recopié comme du texte dans l'image.
+    return f"Color palette: {', '.join(name.split(' #')[0] for name in describe(palette))}. "
+
+
+_SHOTS = [  # du plus précis au plus général : « très gros plan » avant « gros plan »
+    ("très gros plan", "extreme close-up"), ("gros plan", "close-up"),
+    ("plan américain", "medium long shot"), ("plan moyen", "medium shot"),
+    ("plan large", "wide shot"), ("plan d'ensemble", "establishing shot"),
+    ("contre-plongée", "low angle shot"), ("plongée", "high angle shot"),
+]
+
+
+def shot_en(cadrage: str) -> str:
+    """Cadrage en anglais pour FLUX (un mot français risque d'être dessiné en lettres)."""
+    text = (cadrage or "").lower()
+    return next((english for french, english in _SHOTS if french in text), "medium shot")
 
 
 def build_diffusion_prompt(
@@ -348,13 +365,15 @@ def build_diffusion_prompt(
     present = [c for c in characters if c.name in panel.personnages]
     side = "left" if (panel.bulle or "gauche") == "gauche" else "right"
     # Ne pas nommer la bulle : FLUX la dessinerait (vide) dans l'image.
+    # Réserve la place de la bulle sans la nommer ni dire « speaking » (FLUX dessinerait une bulle).
     space = (
-        f"The speaking character stands on the {side}; the upper {side} area is plain "
-        f"empty background. "
+        f"The upper {side} corner of the image is calm, uncluttered background. "
         if panel.dialogue.strip()
         else ""
     )
     visual = panel.visual_en or panel.description_visuelle
+    # Le lieu est déjà dans visual_en ; du français dans le prompt devient du faux lettrage.
+    setting = "" if panel.visual_en else f"Setting: {scene.description}. "
     # Sans effectif explicite, FLUX dédouble parfois un personnage (deux robots).
     count = (
         f"Exactly {len(present)} character{'s' if len(present) > 1 else ''}, each shown "
@@ -366,9 +385,9 @@ def build_diffusion_prompt(
         # Kontext suit mieux une consigne d'édition : sinon il recopie la planche
         # de référence (personnages debout sur fond uni) au lieu de mettre en scène.
         return (
-            f"Redraw the character(s) from the reference image(s) in a brand-new comic book "
-            f"panel: {visual} Setting: {scene.description}. Shot: "
-            f"{panel.cadrage or 'medium shot'}. Give them new poses and expressions that act "
+            f"Redraw the character(s) from the reference image(s) in a brand-new wordless comic "
+            f"panel illustration: {visual} {setting}Shot: "
+            f"{shot_en(panel.cadrage)}. Give them new poses and expressions that act "
             f"out the scene, and replace the plain background with a detailed environment "
             f"filling the whole frame. Keep each face, hair, skin tone, outfit and colors "
             f"identical: {'; '.join(_short_sheet(c) for c in present)}. {count}{space}"
@@ -381,10 +400,10 @@ def build_diffusion_prompt(
     else:
         cast = "No main character in this panel"
     return (
-        f"Comic book panel, {DIFFUSION_STYLES.get(style, style)}, "
+        f"Wordless comic panel illustration, {DIFFUSION_STYLES.get(style, style)}, "
         f"{DIFFUSION_MOODS.get(mood, mood or scene.ambiance)}. "
-        f"Shot: {panel.cadrage or 'medium shot'}. Scene: {visual} "
-        f"Setting: {scene.description}. {cast}. {count}{space}{palette_clause(palette)}"
+        f"Shot: {shot_en(panel.cadrage)}. Scene: {visual} "
+        f"{setting}{cast}. {count}{space}{palette_clause(palette)}"
         f"Detailed background, full-bleed illustration, {DIFFUSION_BANS}."
     )
 

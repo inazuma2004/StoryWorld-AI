@@ -8,6 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from storyworld.domain.models import PanelDraft, StoryDraft
+from storyworld.services.arabic import is_rtl, visual
 
 _FONT_CANDIDATES = {
     False: [
@@ -63,10 +64,7 @@ class Composer:
             for index, panel in enumerate(self._flatten_panels(story), start=1)
         ]
         pages: list[Path] = []
-        for page_index in range(math.ceil(len(panels) / self.PANELS_PER_PAGE)):
-            chunk = panels[
-                page_index * self.PANELS_PER_PAGE : (page_index + 1) * self.PANELS_PER_PAGE
-            ]
+        for page_index, chunk in enumerate(self._split_pages(panels)):
             output_path = output_dir / f"page_{page_index + 1}.png"
             self._render_page(story, chunk, page_index, panel_images, output_path)
             pages.append(output_path)
@@ -86,11 +84,17 @@ class Composer:
             (index, panel)
             for index, panel in enumerate(self._flatten_panels(story), start=1)
         ]
-        chunk = panels[
-            page_index * self.PANELS_PER_PAGE : (page_index + 1) * self.PANELS_PER_PAGE
-        ]
+        chunk = self._split_pages(panels)[page_index]
         self._render_page(story, chunk, page_index, panel_images, output_path)
         return output_path
+
+    def _split_pages(self, panels: list) -> list[list]:
+        """Répartit les cases en planches équilibrées (5 -> 3 + 2, jamais 4 + 1)."""
+        count = max(1, math.ceil(len(panels) / self.PANELS_PER_PAGE))
+        base, extra = divmod(len(panels), count)
+        sizes = [base + 1] * extra + [base] * (count - extra)
+        starts = [sum(sizes[:i]) for i in range(count)]
+        return [panels[start : start + size] for start, size in zip(starts, sizes)]
 
     # ------------------------------------------------------------------
     # Rendu
@@ -112,14 +116,20 @@ class Composer:
         if page_index == 0:
             top = self._draw_header(draw, story, top, width)
 
-        rows = max(1, math.ceil(len(panels) / self.COLUMNS))
-        cell_width = (width - 2 * self.MARGIN - (self.COLUMNS - 1) * self.GAP) // self.COLUMNS
+        count = len(panels)
+        # 1 ou 2 cases : bandes pleine largeur ; sinon grille de 2 colonnes.
+        columns = 1 if count <= 2 else self.COLUMNS
+        rows = max(1, math.ceil(count / columns))
+        full_width = width - 2 * self.MARGIN
+        cell_width = (full_width - (columns - 1) * self.GAP) // columns
         available_height = height - top - self.MARGIN - (rows - 1) * self.GAP
         cell_height = available_height // rows
 
         for position, (global_index, panel) in enumerate(panels):
-            column = position % self.COLUMNS
-            row = position // self.COLUMNS
+            column = position % columns
+            row = position // columns
+            # Dernière case seule sur sa ligne : elle prend toute la largeur.
+            alone = position == count - 1 and count % columns
             x = self.MARGIN + column * (cell_width + self.GAP)
             y = top + row * (cell_height + self.GAP)
             self._draw_panel(
@@ -129,7 +139,7 @@ class Composer:
                 panel_images.get(global_index),
                 x,
                 y,
-                cell_width,
+                full_width if alone else cell_width,
                 cell_height,
             )
 
@@ -145,17 +155,21 @@ class Composer:
     def _draw_header(
         self, draw: ImageDraw.ImageDraw, story: StoryDraft, top: int, width: int
     ) -> int:
+        # Arabe : texte aligné à droite, comme dans l'interface.
+        rtl = is_rtl(story.title + story.synopsis)
+        x, anchor = (width - self.MARGIN, "ra") if rtl else (self.MARGIN, "la")
         draw.text(
-            (self.MARGIN, top),
-            story.title,
+            (x, top),
+            visual(story.title),
             fill=(17, 24, 39),
             font=self._font(46, bold=True),
+            anchor=anchor,
         )
         top += 70
 
         synopsis_font = self._font(22)
         for line in self._wrap(story.synopsis, synopsis_font, width - 2 * self.MARGIN)[:3]:
-            draw.text((self.MARGIN, top), line, fill=(75, 85, 99), font=synopsis_font)
+            draw.text((x, top), visual(line), fill=(75, 85, 99), font=synopsis_font, anchor=anchor)
             top += 30
 
         top += 16
@@ -200,6 +214,7 @@ class Composer:
                     source.convert("RGB"),
                     (width, height),
                     method=Image.Resampling.LANCZOS,
+                    centering=(0.5, 0.3),  # cases larges : garder le haut (visages)
                 )
             page.paste(image, (x, y))
         else:
@@ -270,12 +285,17 @@ class Composer:
             outline=(17, 24, 39),
             width=3,
         )
+        rtl = is_rtl(dialogue)
         for index, line in enumerate(lines):
             draw.text(
-                (bubble_x + padding, bubble_y + padding + index * line_height),
-                line,
+                (
+                    bubble_x + bubble_width - padding if rtl else bubble_x + padding,
+                    bubble_y + padding + index * line_height,
+                ),
+                visual(line),
                 fill=(17, 24, 39),
                 font=font,
+                anchor="ra" if rtl else "la",
             )
 
     # ------------------------------------------------------------------
@@ -296,7 +316,8 @@ class Composer:
         return self._font_cache[key]
 
     def _text_width(self, text: str, font: ImageFont.FreeTypeFont) -> int:
-        return int(ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(text, font=font))
+        draw = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+        return int(draw.textlength(visual(text), font=font))
 
     def _wrap(
         self, text: str, font: ImageFont.FreeTypeFont, max_width: int

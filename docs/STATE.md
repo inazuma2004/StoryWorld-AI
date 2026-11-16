@@ -21,6 +21,10 @@ non fonctionnels, livrables) : voir [CONFORMITE.md](CONFORMITE.md).
 - Évaluation automatisée et rapport.
 - Comptes utilisateurs (15 novembre) : inscription, connexion, bibliothèque
   personnelle, migration automatique des anciennes bases.
+- Vérification complète (16 novembre) : 23 options du formulaire, 35 combinaisons
+  simulées, planches 1 à 12 cases (écran et PDF), 5 vraies BD (4 styles, 4 modes,
+  fr/en/ar, 3 à 6 cases) toutes en FLUX ; arabe lisible dans la planche et le PDF ;
+  prompts de diffusion sans faux lettrage.
 - Qualité constante (15 novembre) : plus de secours SVG dans la chaîne `auto`.
 - **Diffusion, VAE et GAN dans la génération** (14 novembre) : cases et
   portraits par diffusion FLUX.1 (schnell et Kontext, portrait en entrée),
