@@ -147,8 +147,22 @@ class StoryGenerator:
         style = story.brief.style if story.brief else "comics"
         mood = story.brief.mood if story.brief else ""
         image_gen = self._image_generator("panels")
-        reference = _reference_portrait(story, panel)
         started = time.perf_counter()
+        # Sans portrait de référence, le modèle invente un personnage différent à chaque
+        # case : on crée d'abord les portraits manquants, sinon la case attend.
+        missing = _missing_portraits(story, panel)
+        if missing:
+            self.generate_portraits(story)
+            missing = _missing_portraits(story, panel)
+        if missing:
+            panel.status = "error"
+            panel.erreur = (
+                f"Portrait de référence indisponible ({', '.join(missing)}) : la case attend "
+                "pour garder les mêmes personnages. Réimprimez-la dans quelques minutes."
+            )
+            self._log(story.project_id, "panel", "", started, "error")
+            return
+        reference = _reference_portrait(story, panel)
         refs = [p.read_bytes() for p in reference if p.exists()]
         request = panel.visual_en or panel.description_visuelle
         # Le juge reçoit la fiche, pas seulement le nom (sinon « Milo » chien = humain raté).
@@ -176,6 +190,7 @@ class StoryGenerator:
             panel.image_path = str(path)
             panel.status = "generated"
             panel.erreur = ""
+            panel.ressemblance = judged.get("ressemblance")
             if image_gen.last_engine:
                 panel.moteur = image_gen.last_engine
             state = "ok"
@@ -205,6 +220,7 @@ class StoryGenerator:
         if self.judge is None:
             return path, {}
         best, scores, defects = None, [], []
+        similar = self.settings.panel_similarity_threshold
         for attempt in range(1 + max(0, self.settings.panel_judge_retries)):
             if attempt:
                 try:
@@ -215,15 +231,19 @@ class StoryGenerator:
             verdict = review(path.read_bytes())
             if not verdict.available:
                 return path, {}
-            # Un défaut bloquant (texte, image vide, personnage faux) compte comme note basse.
-            score = verdict.score if verdict.passes(0) else min(verdict.score, 4)
+            # Défaut bloquant (texte, image vide, personnage faux ou trop peu ressemblant) :
+            # la note est plafonnée pour qu'une meilleure image l'emporte.
+            ok = verdict.passes(0) and verdict.similarity >= similar
+            score = verdict.score if ok else min(verdict.score, 4)
             scores.append(score)
             defects.append(verdict.defects)
             if best is None or score > best[0]:
-                best = (score, path)
-            if verdict.passes(self.settings.panel_judge_threshold):
+                best = (score, path, verdict.similarity)
+            if ok and verdict.passes(self.settings.panel_judge_threshold):
                 break
-        return best[1], {"critic_scores": scores, "judge_defects": defects}
+        return best[1], {
+            "critic_scores": scores, "judge_defects": defects, "ressemblance": best[2],
+        }
 
     def _critic_scores(self) -> dict:
         """Notes de l'auto-critique du dernier dessin (provider gemini-svg)."""
@@ -277,6 +297,16 @@ def apply_generative_style(story: StoryDraft, brief: StoryBrief) -> None:
             story.palette_z, story.palette = palette_for(brief.mood, seed)
         except Exception as exc:  # noqa: BLE001 — la palette est un bonus de style
             logger.warning("Palette VAE indisponible : %s", exc)
+
+
+def _missing_portraits(story: StoryDraft, panel: PanelDraft) -> list[str]:
+    """Personnages de la case sans portrait de référence utilisable."""
+    return [
+        c.name
+        for c in story.characters
+        if c.name in panel.personnages
+        and not (c.portrait_path and Path(c.portrait_path).exists())
+    ]
 
 
 def _reference_portrait(story: StoryDraft, panel: PanelDraft) -> list[Path]:

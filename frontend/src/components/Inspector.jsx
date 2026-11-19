@@ -117,6 +117,12 @@ function CaseTab({ panels, selectedIndex, busy, editPanel, actions, onClose }) {
           {panel.moteur.startsWith("FLUX") ? " (modèle de diffusion)" : ""}
         </p>
       )}
+      {panel.ressemblance != null && (
+        <p className="inspector__meta">
+          Ressemblance aux portraits : <strong>{panel.ressemblance} %</strong> (seuil 70 % ; en
+          dessous, la case est réimprimée)
+        </p>
+      )}
       {panel.moteur === "gemini-svg" && (
         <p className="inspector__meta">
           Case dessinée par le moteur de secours (quota de diffusion épuisé à ce moment-là).

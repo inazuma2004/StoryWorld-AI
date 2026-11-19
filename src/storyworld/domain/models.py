@@ -61,6 +61,8 @@ class PanelDraft(BaseModel):
     moteur: str = ""
     # Raison du dernier échec d'illustration (ex. quota FLUX épuisé), vide sinon.
     erreur: str = ""
+    # Ressemblance des personnages à leur portrait de référence (0-100), mesurée par le juge.
+    ressemblance: int | None = None
 
 
 class SceneDraft(BaseModel):

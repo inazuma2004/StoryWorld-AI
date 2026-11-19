@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     panel_judge_cloudflare_model: str = "@cf/mistralai/mistral-small-3.1-24b-instruct"
     panel_judge_retries: int = 2
     panel_judge_threshold: int = 7
+    # Seuil de ressemblance (0-100) entre chaque personnage d'une case et son portrait.
+    panel_similarity_threshold: int = 70
 
     @model_validator(mode="after")
     def _check_provider_credentials(self) -> "Settings":

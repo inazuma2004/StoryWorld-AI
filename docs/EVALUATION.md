@@ -209,6 +209,36 @@ Chaque évaluateur lit les deux PDF, utilise l'application 5 minutes, puis note.
 
 Évaluateurs : ............ · Date : ............
 
+## 4 bis. Cohérence des personnages : seuil de ressemblance
+
+**Cause des personnages différents observée le 19 novembre** : les portraits de
+référence n'avaient pas été créés (quotas épuisés), et les cases avaient été dessinées
+sans référence. Correctif : une case n'est jamais dessinée sans le portrait de chacun
+de ses personnages ; s'il ne peut pas être créé, la case attend.
+
+**Seuil de ressemblance.** Pour chaque case, le juge de vision (Cloudflare
+mistral-small-3.1, puis Gemini) compare chaque personnage à son portrait et donne une
+ressemblance de 0 à 100 (la plus faible des personnages présents). Sous **70**, la case
+est réimprimée avec une autre graine (2 fois au plus) et la meilleure image est gardée.
+La valeur est affichée dans l'inspecteur (« Ressemblance aux portraits »).
+
+**Essai d'un modèle d'embeddings (mesure, non retenu).** Nous avons d'abord testé une
+similarité cosinus entre l'embedding du personnage détouré sur son portrait et des
+fenêtres glissantes de la case (ConvNeXt-Tiny ImageNet, torchvision), sur 11
+personnages et 22 cases réelles : 46 paires « même personnage », 192 paires « autre BD ».
+
+| Caractéristiques | AUC | Meilleur seuil : bonnes cases acceptées / mauvaises rejetées |
+|---|---|---|
+| ConvNeXt, dernière couche | 0,713 | 80 % / 57 % |
+| ConvNeXt, couche intermédiaire (stage 6) | 0,600 | 89 % / 33 % |
+| Histogramme de couleurs HSV | 0,606 | 65 % / 57 % |
+| ConvNeXt (stage 4) + couleurs | 0,622 | 78 % / 48 % |
+
+Un réseau entraîné sur des photos (ImageNet) capte surtout le style de dessin, commun
+à toutes les BD, et pas l'identité du personnage : séparation insuffisante. Un modèle
+d'embeddings auto-supervisé (DINOv2) serait le candidat suivant ; le juge de vision,
+qui raisonne sur le visage, la tenue et les couleurs, a été retenu.
+
 ## 5. Limites observées
 
 - La cohérence visuelle repose sur des descriptions normalisées. Le style SVG

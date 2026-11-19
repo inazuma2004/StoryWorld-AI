@@ -25,7 +25,7 @@ class _ScriptedJudge:
         return self._next()
 
     def review_portrait(self, image, sheet):
-        return self._next()
+        return Verdict(score=9)  # les portraits passent ; les verdicts prévus visent les cases
 
 
 def _generator(tmp_path, judge, retries=2):
@@ -41,7 +41,9 @@ def _generator(tmp_path, judge, retries=2):
 def _story(generator):
     brief = StoryBrief(idea="un robot jardinier", genre="aventure", style="manga",
                        audience="enfant", language="fr", panel_count=4)
-    return generator.generate(brief, with_images=False)
+    story = generator.generate(brief, with_images=False)
+    generator.generate_portraits(story)
+    return story
 
 
 def test_case_avec_faux_texte_reimprimee_puis_acceptee(tmp_path):
@@ -111,3 +113,48 @@ def test_juge_cloudflare_avant_gemini():
         cloudflare_api_token="tok", gemini_api_key="cle",
     )
     assert [name for name, _ in build_judge(settings).askers] == ["cloudflare", "gemini"]
+
+
+def test_ressemblance_sous_le_seuil_reimprime(tmp_path):
+    judge = _ScriptedJudge([Verdict(score=9, similarity=40), Verdict(score=8, similarity=88)])
+    generator, provider = _generator(tmp_path, judge)
+    story = _story(generator)
+    before = provider.call_count
+
+    panel = generator.generate_panel(story, 1, new_version=False)
+
+    assert provider.call_count - before == 2
+    assert panel.ressemblance == 88
+    assert parse_verdict('{"similarity": 0.85}').similarity == 85
+
+
+def test_case_sans_portrait_cree_d_abord_les_portraits(tmp_path):
+    generator, _ = _generator(tmp_path, None)
+    brief = StoryBrief(idea="un robot jardinier", genre="aventure", style="manga",
+                       audience="enfant", language="fr", panel_count=4)
+    story = generator.generate(brief, with_images=False)
+    panel = next(p for p in story.panels() if p.personnages)
+
+    generator.generate_panel(story, panel.numero, new_version=False)
+
+    present = [c for c in story.characters if c.name in panel.personnages]
+    assert all(c.portrait_path for c in present) and panel.status == "generated"
+
+
+def test_portrait_impossible_la_case_attend(tmp_path):
+    from storyworld.providers.base import ProviderError
+
+    generator, provider = _generator(tmp_path, None)
+    brief = StoryBrief(idea="un robot jardinier", genre="aventure", style="manga",
+                       audience="enfant", language="fr", panel_count=4)
+    story = generator.generate(brief, with_images=False)
+    panel = next(p for p in story.panels() if p.personnages)
+
+    def broken(*args, **kwargs):
+        raise ProviderError("quota")
+
+    provider.generate = broken
+    generator.generate_panel(story, panel.numero, new_version=False)
+
+    assert panel.status == "error" and "Portrait de référence" in panel.erreur
+    assert not panel.image_path

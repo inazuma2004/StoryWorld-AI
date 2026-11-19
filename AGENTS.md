@@ -186,6 +186,11 @@ pleins peuvent renvoyer 503 (forte demande).
   image vide ou découpée, personnage différent ou fusionné : réimpression avec une
   autre graine (`attempt`), 2 fois au plus, et la meilleure image est gardée. Le juge
   reçoit la fiche des personnages, pas seulement leur nom. Désactivé en mode mock.
+- **Jamais de case sans portrait** : `_illustrate` crée les portraits manquants, sinon
+  la case passe en `error` (« Portrait de référence indisponible »). La route d'une case
+  recopie les portraits créés à la volée dans le projet relu sous `_SAVE_LOCK`.
+- **Seuil de ressemblance** (`panel_similarity_threshold`, 70) : le juge renvoie
+  `similarity` 0-100 ; sous le seuil, réimpression. Stocké dans `panel.ressemblance`.
 - **Références FLUX.2 klein** : avec 1 ou 2 personnages, un gros plan du visage
   (`head_crop`) est joint à chaque portrait en pied (4 références au plus).
 - **Portraits** : jamais « model sheet » ni le nom dans le prompt (FLUX écrit des

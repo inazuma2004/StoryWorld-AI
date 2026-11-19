@@ -514,6 +514,11 @@ def generate_panel(
             for index, item in enumerate(scene.panels):
                 if item.numero == panel.numero:
                     scene.panels[index] = panel
+        # Portraits créés à la volée par cette case : ne pas les perdre.
+        drawn = {c.name: c.portrait_path for c in story.characters if c.portrait_path}
+        for character in fresh.characters:
+            if not character.portrait_path and drawn.get(character.name):
+                character.portrait_path = drawn[character.name]
         repo.update_project(project_id, fresh, label=f"case {numero}", snapshot=new_version)
         story = fresh
     result = _story_out(story, settings)

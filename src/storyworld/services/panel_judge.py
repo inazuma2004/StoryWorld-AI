@@ -38,10 +38,13 @@ Check strictly:
 3. is_empty: the image is blank, almost uniform, mostly black, has no real subject, or is
    split into several small panels or frames instead of ONE single scene.
 4. matches_request: the action and place correspond to the request.
-5. score: overall quality 1-10 (9-10 publishable, 7-8 good, 5-6 visible defect, 1-4 unusable).
+5. similarity: for EACH expected character, how much it looks like its reference portrait
+   (same species, face, hair, skin, outfit, colors), from 0 to 100. Give the LOWEST value.
+   100 if no character is expected.
+6. score: overall quality 1-10 (9-10 publishable, 7-8 good, 5-6 visible defect, 1-4 unusable).
 
 Answer ONLY with JSON:
-{{"score": 8, "same_characters": true, "has_text": false, "is_empty": false,
+{{"score": 8, "similarity": 85, "same_characters": true, "has_text": false, "is_empty": false,
 "matches_request": true, "defects": ["short precise defect"]}}"""
 
 PORTRAIT_PROMPT = """You are the art director of a comic book. This image is the official
@@ -68,6 +71,7 @@ class Verdict:
     is_empty: bool = False
     matches_request: bool = True
     defects: list[str] = field(default_factory=list)
+    similarity: int = 100  # ressemblance aux portraits, 0-100 (la plus faible)
     available: bool = True  # False : le juge n'a pas pu répondre (image acceptée)
 
     def passes(self, threshold: int) -> bool:
@@ -183,7 +187,18 @@ def parse_verdict(raw: str) -> Verdict:
         is_empty=bool(data.get("is_empty", False)),
         matches_request=bool(data.get("matches_request", True)),
         defects=[str(item) for item in data.get("defects", [])][:4],
+        similarity=_percent(data.get("similarity", 100)),
     )
+
+
+def _percent(value) -> int:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 100
+    if 0 < number <= 1:  # certains modèles répondent 0.85 au lieu de 85
+        number *= 100
+    return int(max(0, min(number, 100)))
 
 
 def build_judge(settings) -> PanelJudge | None:
