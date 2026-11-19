@@ -70,3 +70,7 @@ def test_prompt_de_diffusion_sans_francais():
     assert "wide shot" in prompt and "nothing written" in prompt
     assert "speech" not in prompt and "speaking" not in prompt
     assert shot_en("Très gros plan sur le visage") == "extreme close-up"
+
+
+def test_caracteres_typographiques_normalises():
+    assert visual("R‑2 arrive !") == "R-2 arrive !"

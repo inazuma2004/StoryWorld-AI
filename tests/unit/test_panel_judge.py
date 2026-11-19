@@ -1,0 +1,113 @@
+"""Juge visuel : réimpression des images ratées, meilleure image gardée."""
+
+from __future__ import annotations
+
+from storyworld.config import Settings
+from storyworld.domain.models import StoryBrief
+from storyworld.providers.mock import MockImageProvider, MockTextProvider
+from storyworld.services.panel_judge import Verdict, build_judge, parse_verdict
+from storyworld.services.story_generator import StoryGenerator
+from storyworld.storage import Repository, create_session_factory
+
+
+class _ScriptedJudge:
+    """Rend les verdicts prévus, dans l'ordre, pour les cases comme pour les portraits."""
+
+    def __init__(self, verdicts: list[Verdict]):
+        self.verdicts = list(verdicts)
+        self.calls = 0
+
+    def _next(self) -> Verdict:
+        self.calls += 1
+        return self.verdicts.pop(0) if self.verdicts else Verdict(score=9)
+
+    def review_panel(self, image, refs, request, cast):
+        return self._next()
+
+    def review_portrait(self, image, sheet):
+        return self._next()
+
+
+def _generator(tmp_path, judge, retries=2):
+    settings = Settings(
+        _env_file=None, text_provider="mock", image_provider="mock", data_dir=tmp_path,
+        panel_judge_retries=retries,
+    )
+    repo = Repository(create_session_factory(tmp_path / "db.sqlite"))
+    provider = MockImageProvider()
+    return StoryGenerator(MockTextProvider(), provider, repo, settings, judge=judge), provider
+
+
+def _story(generator):
+    brief = StoryBrief(idea="un robot jardinier", genre="aventure", style="manga",
+                       audience="enfant", language="fr", panel_count=4)
+    return generator.generate(brief, with_images=False)
+
+
+def test_case_avec_faux_texte_reimprimee_puis_acceptee(tmp_path):
+    judge = _ScriptedJudge([Verdict(score=9, has_text=True), Verdict(score=8)])
+    generator, provider = _generator(tmp_path, judge)
+    story = _story(generator)
+    before = provider.call_count
+
+    panel = generator.generate_panel(story, 1, new_version=False)
+
+    assert provider.call_count - before == 2  # premier dessin rejeté, second accepté
+    assert panel.status == "generated" and panel.note_ia == 8
+
+
+def test_toutes_les_tentatives_ratees_garde_la_meilleure(tmp_path):
+    judge = _ScriptedJudge([Verdict(score=3), Verdict(score=6), Verdict(score=5)])
+    generator, provider = _generator(tmp_path, judge, retries=2)
+    story = _story(generator)
+    before = provider.call_count
+
+    panel = generator.generate_panel(story, 1, new_version=False)
+
+    assert provider.call_count - before == 3
+    assert panel.status == "generated" and panel.note_ia == 6
+
+
+def test_juge_indisponible_une_seule_image(tmp_path):
+    judge = _ScriptedJudge([Verdict(available=False)])
+    generator, provider = _generator(tmp_path, judge)
+    story = _story(generator)
+    before = provider.call_count
+
+    generator.generate_panel(story, 1, new_version=False)
+
+    assert provider.call_count - before == 1
+
+
+def test_lecture_robuste_du_verdict():
+    assert parse_verdict("pas du json").available is False
+    verdict = parse_verdict('{"score": 15, "has_text": true, "defects": ["lettres"]}')
+    assert verdict.score == 10 and verdict.has_text and not verdict.passes(7)
+    assert parse_verdict('{"score": 8}').passes(7)
+
+
+def test_pas_de_juge_sans_cle_ni_en_mode_mock():
+    assert build_judge(Settings(_env_file=None, image_provider="mock")) is None
+    assert build_judge(Settings(_env_file=None, image_provider="auto")) is None
+
+
+def test_chaine_de_juges_relais_et_json_entoure():
+    from storyworld.services.panel_judge import PanelJudge
+
+    def broken(prompt, images):
+        raise RuntimeError("503")
+
+    def wrapped(prompt, images):
+        return 'Voici : ```json\n{"score": 3, "has_text": true}\n```'
+
+    verdict = PanelJudge([("cloudflare", broken), ("gemini", wrapped)]).review_portrait(b"x", "sheet")
+    assert verdict.available and verdict.score == 3 and verdict.has_text
+    assert PanelJudge([("cloudflare", broken)]).review_portrait(b"x", "s").available is False
+
+
+def test_juge_cloudflare_avant_gemini():
+    settings = Settings(
+        _env_file=None, image_provider="auto", cloudflare_account_id="acc",
+        cloudflare_api_token="tok", gemini_api_key="cle",
+    )
+    assert [name for name, _ in build_judge(settings).askers] == ["cloudflare", "gemini"]

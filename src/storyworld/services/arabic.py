@@ -83,8 +83,13 @@ def _shape(text: str) -> str:
     return "".join(out)
 
 
+# Caractères typographiques absents des polices système (dessinés en carré « R□2 »).
+_TYPO = str.maketrans({"\u2011": "-", "\u2010": "-", "\u202f": " ", "\u2009": " ", "\u200b": ""})
+
+
 def visual(text: str) -> str:
     """Texte prêt à dessiner de gauche à droite ; inchangé s'il n'y a pas d'arabe."""
+    text = (text or "").translate(_TYPO)
     if not is_rtl(text):
         return text
     reversed_text = _shape(text)[::-1].translate(_MIRROR)

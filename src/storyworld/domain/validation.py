@@ -91,10 +91,25 @@ def repair_story(story: StoryDraft, settings: Settings | None = None) -> StoryDr
     limit = settings.max_dialogue_chars
     for scene_index, scene in enumerate(story.scenes, start=1):
         scene.numero = scene_index
+    names = [c.name for c in story.characters if c.name]
     for numero, panel in enumerate(story.panels(), start=1):
         panel.numero = numero
-        dialogue = (panel.dialogue or "").strip()
+        dialogue = _strip_speaker((panel.dialogue or "").strip(), names)
         if len(dialogue) > limit:
             dialogue = dialogue[: limit - 1].rstrip() + "…"
         panel.dialogue = dialogue
     return story
+
+
+def _strip_speaker(dialogue: str, names: list[str]) -> str:
+    """Retire « Nom : » et les guillemets ajoutés par certains LLM : la bulle désigne déjà le locuteur."""
+    for name in names:
+        for sep in (" : ", ": ", " :", ":"):
+            if dialogue.startswith(name + sep):
+                dialogue = dialogue[len(name) + len(sep):].strip()
+                break
+    if dialogue.endswith(")") and "(" in dialogue:  # « Wouf ! (enthousiaste) »
+        dialogue = dialogue[: dialogue.rfind("(")].strip() or dialogue
+    if len(dialogue) >= 2 and dialogue[0] in "«\"“" and dialogue[-1] in "»\"”":
+        dialogue = dialogue[1:-1].strip()
+    return dialogue

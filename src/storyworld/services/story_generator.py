@@ -18,6 +18,7 @@ from storyworld.domain.models import PanelDraft, StoryBrief, StoryDraft
 from storyworld.domain.validation import repair_story
 from storyworld.providers.base import ImageProvider, TextProvider
 from storyworld.services.image_generator import ImageGenerator
+from storyworld.services.panel_judge import build_judge
 from storyworld.services.prompt_builder import build_story_prompt, build_story_revision_prompt
 from storyworld.storage import Repository
 
@@ -37,11 +38,13 @@ class StoryGenerator:
         image_provider: ImageProvider,
         repository: Repository,
         settings: Settings,
+        judge=None,
     ):
         self.text_provider = text_provider
         self.image_provider = image_provider
         self.repository = repository
         self.settings = settings
+        self.judge = judge if judge is not None else build_judge(settings)
 
     # -- Scénario -------------------------------------------------------------
 
@@ -55,8 +58,10 @@ class StoryGenerator:
             self._log(None, "scenario", prompt, started, "error", self.settings.text_provider)
             raise
         story = repair_story(story, self.settings)
-        # Pas de relecture par un moteur de secours (Ollama, scénario de secours).
-        if self.settings.story_revision and not getattr(self.text_provider, "degraded", False):
+        # Relecture seulement par Gemini : gpt-oss (Cloudflare) raisonne déjà avant
+        # d'écrire, et un moteur de secours (Ollama, scénario d'exemple) n'en vaut pas la peine.
+        engine = getattr(self.text_provider, "last_engine", None)
+        if self.settings.story_revision and engine in (None, "gemini"):
             story = self._revise(story, brief)
         story.brief = brief
         story.project_id = None
@@ -108,18 +113,23 @@ class StoryGenerator:
             if character.portrait_path and Path(character.portrait_path).exists():
                 continue
             started = time.perf_counter()
+            sheet = f"{character.name}: {character.look_en or character.apparence}"
             try:
-                character.portrait_path = str(
-                    image_gen.generate_portrait(character, style, story.palette or None)
+                path, scores = self._best_of(
+                    lambda attempt, c=character: image_gen.generate_portrait(
+                        c, style, story.palette or None, attempt=attempt
+                    ),
+                    lambda image, sheet=sheet: self.judge.review_portrait(image, sheet),
                 )
+                character.portrait_path = str(path)
                 state = "ok"
             except Exception as exc:  # noqa: BLE001 — un portrait manquant ne bloque pas l'histoire
                 logger.warning("Portrait impossible pour %s : %s", character.name, exc)
-                state = "error"
+                state, scores = "error", {}
             self._log(
                 story.project_id, "portrait", image_gen.last_prompt, started, state,
                 model=image_gen.last_engine,
-                params={**self._critic_scores(), **image_gen.last_meta},
+                params={**self._critic_scores(), **scores, **image_gen.last_meta},
             )
 
     def generate_panel(self, story: StoryDraft, numero: int, *, new_version: bool) -> PanelDraft:
@@ -139,16 +149,29 @@ class StoryGenerator:
         image_gen = self._image_generator("panels")
         reference = _reference_portrait(story, panel)
         started = time.perf_counter()
+        refs = [p.read_bytes() for p in reference if p.exists()]
+        request = panel.visual_en or panel.description_visuelle
+        # Le juge reçoit la fiche, pas seulement le nom (sinon « Milo » chien = humain raté).
+        cast = [
+            f"{c.name} ({c.look_en or c.apparence})"
+            for c in story.characters
+            if c.name in panel.personnages
+        ]
+        judged: dict = {}
         try:
-            path = image_gen.generate_panel_image(
-                scene,
-                story.characters,
-                style,
-                panel.numero,
-                panel=panel,
-                mood=mood,
-                reference=reference,
-                palette=story.palette or None,
+            path, judged = self._best_of(
+                lambda attempt: image_gen.generate_panel_image(
+                    scene,
+                    story.characters,
+                    style,
+                    panel.numero,
+                    panel=panel,
+                    mood=mood,
+                    reference=reference,
+                    palette=story.palette or None,
+                    attempt=attempt,
+                ),
+                lambda image: self.judge.review_panel(image, refs, request, cast),
             )
             panel.image_path = str(path)
             panel.status = "generated"
@@ -161,7 +184,7 @@ class StoryGenerator:
             panel.erreur = _panel_error(exc)
             state = "error"
             logger.warning("Illustration impossible pour la case %s : %s", panel.numero, exc)
-        params = self._critic_scores()
+        params = {**self._critic_scores(), **judged}
         if params.get("critic_scores"):
             panel.note_ia = max(params["critic_scores"])
         elif image_gen.last_engine:
@@ -171,6 +194,36 @@ class StoryGenerator:
             model=image_gen.last_engine, seed=panel.version,
             params={**params, **image_gen.last_meta},
         )
+
+    def _best_of(self, draw, review) -> tuple[Path, dict]:
+        """Dessine, fait juger, réimprime sous le seuil ; garde la meilleure image.
+
+        Sans juge, une seule image. Si un nouvel essai échoue (quota), on garde la
+        meilleure image déjà obtenue plutôt que de perdre la case.
+        """
+        path = draw(0)
+        if self.judge is None:
+            return path, {}
+        best, scores, defects = None, [], []
+        for attempt in range(1 + max(0, self.settings.panel_judge_retries)):
+            if attempt:
+                try:
+                    path = draw(attempt)
+                except Exception as exc:  # noqa: BLE001 — garder la meilleure image obtenue
+                    logger.warning("Réimpression demandée par le juge impossible : %s", exc)
+                    break
+            verdict = review(path.read_bytes())
+            if not verdict.available:
+                return path, {}
+            # Un défaut bloquant (texte, image vide, personnage faux) compte comme note basse.
+            score = verdict.score if verdict.passes(0) else min(verdict.score, 4)
+            scores.append(score)
+            defects.append(verdict.defects)
+            if best is None or score > best[0]:
+                best = (score, path)
+            if verdict.passes(self.settings.panel_judge_threshold):
+                break
+        return best[1], {"critic_scores": scores, "judge_defects": defects}
 
     def _critic_scores(self) -> dict:
         """Notes de l'auto-critique du dernier dessin (provider gemini-svg)."""

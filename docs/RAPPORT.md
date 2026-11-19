@@ -123,7 +123,8 @@ Résumé (détails et tableaux dans [EVALUATION.md](EVALUATION.md)) :
 
 | Poste | Coût |
 |---|---|
-| Gemini texte et SVG | Niveau gratuit de Google AI Studio ; environ 1 appel par scénario, 1 par portrait, 1 à 2 par case (relance si SVG tronqué). Une BD de 4 cases ≈ 7 à 10 appels. |
+| Texte (scénario) | Cloudflare Workers AI, gpt-oss-120b : ≈ 200 neurons par scénario (≈ 35 s). Gemini gratuit en relais (et pour la relecture). |
+| Juge visuel | Cloudflare mistral-small-3.1 : ≈ 30 neurons par image (3 à 10 s) ; Gemini en relais. Une BD de 4 cases ≈ 1 000 neurons au total, soit ≈ 10 BD par jour avec les 10 000 neurons gratuits. |
 | Limitation | Cache disque par hash du prompt, `max_images_per_project = 60` (HTTP 429 au-delà), modèles « flash-lite ». |
 | Quota gratuit | 15 requêtes par minute et 500 par jour sur `gemini-3.5-flash-lite` : environ 25 à 35 requêtes par BD avec l'auto-critique, soit une quinzaine de BD par jour. Régulateur intégré pour ne jamais dépasser la limite par minute. |
 | Diffusion FLUX | Gratuit via les Spaces Hugging Face (ZeroGPU) : chaque appel réserve 90 s de GPU, soit environ 8 cases Kontext par jour avec un compte gratuit ; au-delà, les cases attendent le quota suivant. Option gratuite plus large : Cloudflare Workers AI (10 000 neurons par jour, ≈ 80 cases FLUX.2 klein avec portraits de référence). HF PRO : 40 min de GPU par jour. |

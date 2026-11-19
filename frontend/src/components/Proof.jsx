@@ -16,7 +16,7 @@ function spans(count) {
 }
 
 /** Feuille d'épreuve : couverture, distribution et planche BD. */
-export default function Proof({ story, mode, busy, printing, selected, onSelect, onTitle }) {
+export default function Proof({ story, mode, busy, awaiting, printing, selected, onSelect, onTitle }) {
   const panels = story.scenes.flatMap((scene) => scene.panels);
   const layout = spans(panels.length);
   const ready = panels.filter((panel) => panel.image_url).length;
@@ -108,6 +108,7 @@ export default function Proof({ story, mode, busy, printing, selected, onSelect,
             interactive={atelier}
             selected={atelier && selected === panel.numero}
             printing={printing.includes(panel.numero)}
+            awaiting={awaiting}
             onSelect={() => onSelect(panel.numero)}
           />
         ))}
@@ -121,7 +122,7 @@ export default function Proof({ story, mode, busy, printing, selected, onSelect,
   );
 }
 
-function PanelCell({ panel, span, interactive, selected, printing, onSelect }) {
+function PanelCell({ panel, span, interactive, selected, printing, awaiting, onSelect }) {
   const [state, setState] = useState("loading");
   const url = mediaUrl(panel.image_url);
   const failed = panel.status === "error" || state === "failed";
@@ -162,7 +163,13 @@ function PanelCell({ panel, span, interactive, selected, printing, onSelect }) {
       ) : (
         <span className={printing ? "cell__plate is-running" : "cell__plate"}>
           <span>
-            {printing ? "Impression…" : failed ? "Case à réimprimer" : "En attente de presse"}
+            {printing
+              ? "Impression…"
+              : failed
+                ? "Case à réimprimer"
+                : awaiting
+                  ? "Cliquez sur « Valider et imprimer » pour dessiner cette case"
+                  : "En attente de presse"}
           </span>
           {failed && !printing && panel.erreur && <small className="cell__why">{panel.erreur}</small>}
         </span>

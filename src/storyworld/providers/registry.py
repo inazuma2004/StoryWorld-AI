@@ -11,6 +11,15 @@ def build_text_provider(settings) -> TextProvider:  # type: ignore[valid-type]
         from storyworld.providers.mock import MockTextProvider
 
         chain: list = []
+        # Cloudflare d'abord : ~40 s stables, là où Gemini gratuit varie de 10 s à 150 s (503).
+        if settings.cloudflare_account_id and settings.cloudflare_api_token:
+            from storyworld.providers.cloudflare_text import CloudflareTextProvider
+
+            chain.append(("cloudflare", CloudflareTextProvider(
+                settings.cloudflare_account_id,
+                settings.cloudflare_api_token.get_secret_value(),
+                model=settings.cloudflare_text_model,
+            )))
         if settings.gemini_api_key:
             chain.append(("gemini", _gemini_text(settings)))
         from storyworld.providers.ollama import OllamaTextProvider

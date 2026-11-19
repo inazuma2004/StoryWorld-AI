@@ -43,3 +43,19 @@ def test_story_generator_uses_image_cache(tmp_path):
     assert panels_with_image == total_panels
     # Le provider Mock sous-jacent appelé une fois par panel distinct (cache d'ImageGenerator)
     assert provider.call_count >= 1
+
+
+def test_image_en_cache_garde_son_moteur(tmp_path):
+    from storyworld.services.image_generator import ImageGenerator
+
+    scene_story = MockTextProvider().generate_json("", dict)
+    from storyworld.domain.models import StoryDraft
+
+    story = StoryDraft.model_validate(scene_story)
+    panel = story.panels()[0]
+    first = ImageGenerator(MockImageProvider(), tmp_path)
+    first.generate_panel_image(story.scenes[0], story.characters, "manga", 1, panel=panel)
+    second = ImageGenerator(MockImageProvider(), tmp_path)
+    second.generate_panel_image(story.scenes[0], story.characters, "manga", 1, panel=panel)
+
+    assert first.last_engine and second.last_engine == first.last_engine

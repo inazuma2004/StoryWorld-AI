@@ -77,7 +77,8 @@ Règles de récit :
 - debut, developpement, conclusion : une ou deux phrases chacun.
 - 1 à 3 personnages, chacun avec un nom mémorable et une silhouette distincte.
 - Chaque dialogue : réplique naturelle et vivante, au maximum 120 caractères,
-  prononcée par un personnage présent dans la case.
+  prononcée par un personnage présent dans la case. Uniquement les paroles : ni
+  nom du locuteur, ni guillemets, ni indication de jeu entre parenthèses.
 
 Fiches personnages (cohérence visuelle, très important) :
 - "apparence" : genre, âge apparent, morphologie, couleur de peau, coiffure et
@@ -315,7 +316,7 @@ DIFFUSION_MOODS = {
 
 # « comic » pousse FLUX à lettrer : l'interdiction doit être explicite et répétée.
 # FLUX schnell ignore les négations : nommer « speech bubbles » les fait apparaître.
-DIFFUSION_BANS = "pure artwork with nothing written anywhere, no borders"
+DIFFUSION_BANS = "one single continuous scene, pure artwork with nothing written anywhere, no borders"
 
 
 def _short_sheet(character: CharacterDraft) -> str:
@@ -389,7 +390,9 @@ def build_diffusion_prompt(
             f"panel illustration: {visual} {setting}Shot: "
             f"{shot_en(panel.cadrage)}. Give them new poses and expressions that act "
             f"out the scene, and replace the plain background with a detailed environment "
-            f"filling the whole frame. Keep each face, hair, skin tone, outfit and colors "
+            f"filling the whole frame. Each reference image shows a different individual: "
+            f"keep them separate, never merge their features, and animals keep animal "
+            f"bodies. Keep each face, hair, skin tone, outfit and colors "
             f"identical: {'; '.join(_short_sheet(c) for c in present)}. {count}{space}"
             f"{DIFFUSION_STYLES.get(style, style)}, "
             f"{DIFFUSION_MOODS.get(mood, mood or scene.ambiance)}. "
@@ -412,10 +415,12 @@ def build_diffusion_portrait_prompt(
     character: CharacterDraft, style: Style, palette: list[str] | None = None
 ) -> str:
     """Portrait de référence pour FLUX : il sert ensuite d'image d'entrée à Kontext."""
+    # Ni « model sheet » ni nom : FLUX y ajoute des étiquettes écrites (« LINA … »).
+    look = _short_sheet(character).removeprefix(f"{character.name} (").removesuffix(")")
     return (
-        f"Character model sheet, single character, full body, three-quarter view, "
-        f"standing, plain light grey background, {DIFFUSION_STYLES.get(style, style)}. "
-        f"{_short_sheet(character)}"
+        f"Full body illustration of one single character standing alone, three-quarter "
+        f"view, centered, plain light grey background, {DIFFUSION_STYLES.get(style, style)}. "
+        f"The character: {look}"
         f"{'' if character.look_en else f', {character.age}, {character.personnalite}'}. "
         f"{palette_clause(palette)}{DIFFUSION_BANS}."
     )

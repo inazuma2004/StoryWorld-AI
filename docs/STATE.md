@@ -21,6 +21,11 @@ non fonctionnels, livrables) : voir [CONFORMITE.md](CONFORMITE.md).
 - Évaluation automatisée et rapport.
 - Comptes utilisateurs (15 novembre) : inscription, connexion, bibliothèque
   personnelle, migration automatique des anciennes bases.
+- Connecteurs spécialisés (19 novembre) : texte Cloudflare gpt-oss-120b (~35 s, Gemini
+  gratuit saturé à 10-150 s), juge visuel Cloudflare mistral-small-3.1 avec réimpression
+  automatique, gros plans de visage en référence, portraits sans étiquette, dialogues
+  nettoyés (nom du locuteur, didascalies). BD réelles de 4 à 6 cases en 90 à 110 s,
+  personnages cohérents (fillette + chien, 3 personnages, comics anglais).
 - Vérification complète (16 novembre) : 23 options du formulaire, 35 combinaisons
   simulées, planches 1 à 12 cases (écran et PDF), 5 vraies BD (4 styles, 4 modes,
   fr/en/ar, 3 à 6 cases) toutes en FLUX ; arabe lisible dans la planche et le PDF ;

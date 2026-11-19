@@ -206,10 +206,11 @@ def health():
 def engines(settings: Annotated[Settings, Depends(get_settings)]):
     """Moteurs configurés, dans l'ordre de la chaîne de secours."""
     gemini = bool(settings.gemini_api_key)
-    text = {
-        "auto": (["gemini"] if gemini else []) + ["ollama", "secours"],
-    }.get(settings.text_provider, [settings.text_provider])
     cloudflare = bool(settings.cloudflare_account_id and settings.cloudflare_api_token)
+    text = {
+        "auto": (["cloudflare (gpt-oss-120b)"] if cloudflare else [])
+        + (["gemini"] if gemini else []) + ["ollama", "secours"],
+    }.get(settings.text_provider, [settings.text_provider])
     image = {
         "auto": (["FLUX (Cloudflare)"] if cloudflare else [])
         + ["FLUX (Hugging Face)"],

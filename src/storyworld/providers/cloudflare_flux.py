@@ -73,6 +73,10 @@ class CloudflareFluxImageProvider:
     def _klein(self, prompt: str, refs: list[bytes], size: tuple[int, int], seed: int) -> bytes:
         width, height = size
         form = {"prompt": prompt, "width": str(width), "height": str(height), "seed": str(seed)}
+        # Réduit sous 512 px, le visage d'un portrait en pied ne fait que ~60 px : on
+        # joint aussi un gros plan du visage (4 références au plus).
+        if len(refs) <= 2:
+            refs = [*refs, *(head_crop(ref) for ref in refs)]
         # Workers AI exige des images de référence inférieures à 512×512.
         files = {f"input_image_{i}": (f"ref{i}.png", shrink(ref), "image/png") for i, ref in enumerate(refs)}
         image = self._post(self.klein_model, data=form, files=files)
@@ -110,4 +114,14 @@ def shrink(raw: bytes, limit: int = 511) -> bytes:
     image.thumbnail((limit, limit))
     out = io.BytesIO()
     image.save(out, format="PNG")
+    return out.getvalue()
+
+
+def head_crop(raw: bytes) -> bytes:
+    """Haut du portrait en pied (tête et épaules), centré horizontalement."""
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    width, height = image.size
+    box = (int(width * 0.2), 0, int(width * 0.8), int(height * 0.38))
+    out = io.BytesIO()
+    image.crop(box).save(out, format="PNG")
     return out.getvalue()

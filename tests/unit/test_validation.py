@@ -6,7 +6,7 @@ from storyworld.domain.models import (
     SceneDraft,
     StoryDraft,
 )
-from storyworld.domain.validation import validate_story
+from storyworld.domain.validation import repair_story, validate_story
 
 
 def _build_story() -> StoryDraft:
@@ -85,3 +85,19 @@ def test_validate_empty_title():
     story.title = ""
     issues = validate_story(story)
     assert any(i.code == "empty_title" for i in issues)
+
+
+def test_repair_retire_le_nom_du_locuteur_et_les_guillemets():
+    from storyworld.domain.models import StoryDraft
+    from storyworld.providers.mock import MockTextProvider
+
+    story = StoryDraft.model_validate(MockTextProvider().generate_json("", StoryDraft))
+    name = story.characters[0].name
+    story.panels()[0].dialogue = f"{name} : « On y va ! »"
+    story.panels()[1].dialogue = "Personne : ceci reste intact"
+    story.panels()[2].dialogue = '"Wouf !" (enthousiaste)'
+
+    repaired = repair_story(story)
+    assert repaired.panels()[0].dialogue == "On y va !"
+    assert repaired.panels()[1].dialogue == "Personne : ceci reste intact"
+    assert repaired.panels()[2].dialogue == "Wouf !"

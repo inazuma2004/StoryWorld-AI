@@ -126,7 +126,7 @@ tests/
 
 | Type | Valeur `Settings` | Notes |
 |---|---|---|
-| Texte | `auto` | **voie recommandée** : Gemini (si clé) → Ollama → scénario de secours |
+| Texte | `auto` | **voie recommandée** : Cloudflare gpt-oss-120b (si configuré) → Gemini → Ollama → scénario de secours |
 | Texte | `mock` | déterministe, hors ligne, pour tests/démo |
 | Texte | `gemini` | `response_schema` Pydantic + chaîne de fallback |
 | Texte | `ollama` | instance locale, sortie structurée |
@@ -181,6 +181,17 @@ pleins peuvent renvoyer 503 (forte demande).
   mesuré dans `composer`/`exporter` passe par `visual`.
 - **Planches** : `Composer._split_pages` répartit les cases (5 -> 3 + 2) ; 1-2 cases en
   bandes pleine largeur, dernière case isolée sur sa ligne en pleine largeur.
+- **Juge visuel** (`services/panel_judge.py`) : chaque portrait et chaque case passe
+  par un modèle de vision (Cloudflare mistral-small-3.1, puis Gemini). Texte parasite,
+  image vide ou découpée, personnage différent ou fusionné : réimpression avec une
+  autre graine (`attempt`), 2 fois au plus, et la meilleure image est gardée. Le juge
+  reçoit la fiche des personnages, pas seulement leur nom. Désactivé en mode mock.
+- **Références FLUX.2 klein** : avec 1 ou 2 personnages, un gros plan du visage
+  (`head_crop`) est joint à chaque portrait en pied (4 références au plus).
+- **Portraits** : jamais « model sheet » ni le nom dans le prompt (FLUX écrit des
+  étiquettes). Le cache d'images garde le moteur dans un `.json` voisin du PNG.
+- Gemini gratuit peut être saturé (10 à 150 s, 503) : c'est pourquoi le texte passe
+  d'abord par Cloudflare. La relecture du scénario n'est faite que par Gemini.
 - `palette_vae` et `screentone_gan` importent torch : les importer à
   l'intérieur des fonctions côté API pour garder un démarrage rapide.
 - `gemini-svg` fait une auto-critique par vision (jusqu'à 2 redessins sous 7/10, relances sur 429/503) :

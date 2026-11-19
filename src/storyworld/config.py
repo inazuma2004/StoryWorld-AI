@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     # Cloudflare Workers AI (FLUX.1 schnell + FLUX.2 klein), 10 000 neurons/jour gratuits.
     cloudflare_account_id: str | None = None
     cloudflare_api_token: SecretStr | None = None
+    cloudflare_text_model: str = "@cf/openai/gpt-oss-120b"
     pollinations_token: SecretStr | None = None
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:1b"
@@ -43,6 +44,12 @@ class Settings(BaseSettings):
     gemini_svg_min_score: int = 4
     # Seconde passe du LLM qui relit et améliore le scénario avant illustration.
     story_revision: bool = True
+    # Juge visuel (Gemini vision) : réimprime une image ratée avec une autre graine.
+    panel_judge: bool = True
+    panel_judge_model: str = "gemini-3.5-flash-lite"
+    panel_judge_cloudflare_model: str = "@cf/mistralai/mistral-small-3.1-24b-instruct"
+    panel_judge_retries: int = 2
+    panel_judge_threshold: int = 7
 
     @model_validator(mode="after")
     def _check_provider_credentials(self) -> "Settings":

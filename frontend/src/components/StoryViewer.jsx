@@ -201,7 +201,7 @@ export default function StoryViewer({
           {dirty ? (
             <span className="desk__unsaved">Modifications non enregistrées</span>
           ) : (
-            id && (
+            id && !awaitingValidation && (
               <>
                 <a className="btn btn--primary" href={exportPdfUrl(id)} download onClick={onExport}>
                   <Icon name="download" /> Télécharger le PDF
@@ -223,6 +223,7 @@ export default function StoryViewer({
           story={draft}
           mode={mode}
           busy={busy}
+          awaiting={awaitingValidation}
           printing={printing}
           selected={selected}
           onSelect={select}
