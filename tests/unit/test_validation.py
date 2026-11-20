@@ -101,3 +101,17 @@ def test_repair_retire_le_nom_du_locuteur_et_les_guillemets():
     assert repaired.panels()[0].dialogue == "On y va !"
     assert repaired.panels()[1].dialogue == "Personne : ceci reste intact"
     assert repaired.panels()[2].dialogue == "Wouf !"
+
+
+def test_repair_ajoute_les_personnages_nommes_dans_la_description():
+    from storyworld.domain.models import StoryDraft
+    from storyworld.providers.mock import MockTextProvider
+
+    story = StoryDraft.model_validate(MockTextProvider().generate_json("", StoryDraft))
+    first, second = story.characters[0].name, story.characters[1].name
+    panel = story.panels()[0]
+    panel.personnages = [second]
+    panel.visual_en = f"{first} and {second} amazed in front of the stone doors"
+
+    repaired = repair_story(story)
+    assert repaired.panels()[0].personnages == [first, second]

@@ -7,14 +7,16 @@ import StoryForm from "./components/StoryForm";
 import StoryViewer from "./components/StoryViewer";
 import {
   currentUser,
-  generatePanel,
-  generatePortraits,
   generateStory,
   hasToken,
   loadDemo,
   logout,
+  printStatus,
   setAuthLostHandler,
+  startPrint,
 } from "./services/api";
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const TABS = [
   ["create", "Créer"],
@@ -73,46 +75,45 @@ function Studio({ user, onLogout }) {
   const [briefOpen, setBriefOpen] = useState(true);
   const busy = ["scenario", "portraits", "illustrations"].includes(phase);
 
-  /** Imprime les cases une par une : chacune apparaît dès qu'elle est prête. */
+  /** Suit l'impression menée par le serveur : chaque case apparaît dès qu'elle est prête. */
+  const follow = async (id, first) => {
+    let data = first || (await printStatus(id));
+    while (data.job.active) {
+      setStory(data.story);
+      setPrinting(data.job.running);
+      if (data.job.stage === "portraits") {
+        setPhase("portraits");
+        setProgress("Portraits de référence des personnages…");
+      } else {
+        setPhase("illustrations");
+        setProgress(`Impression des cases : ${data.job.done} sur ${data.job.total}…`);
+      }
+      await pause(2000);
+      data = await printStatus(id);
+    }
+    setStory(data.story);
+    const waiting = data.story.scenes
+      .flatMap((scene) => scene.panels)
+      .filter((panel) => panel.status === "error");
+    if (data.job.error) {
+      setError(data.job.error);
+    } else if (waiting.length) {
+      setError(
+        `${waiting.length} case${waiting.length > 1 ? "s" : ""} en attente : ` +
+          `${waiting[0].erreur || "moteur de diffusion indisponible."} ` +
+          "Le scénario est enregistré ; réimprimez-les depuis l'onglet Planche.",
+      );
+    }
+  };
+
+  /** Lance l'impression sur le serveur (elle continue même si l'onglet est fermé). */
   const illustrate = async (current, newVersion = false, onlyPending = false) => {
     const id = current.project_id;
     setError(null);
     try {
       setPhase("portraits");
       setProgress("Portraits de référence des personnages…");
-      let latest = await generatePortraits(id);
-      setStory(latest);
-      setPhase("illustrations");
-      const queue = latest.scenes
-        .flatMap((scene) => scene.panels)
-        .filter((p) => !onlyPending || p.status === "error" || !p.image_url)
-        .map((p) => p.numero);
-      const total = queue.length;
-      let done = 0;
-      setProgress(`Impression des cases : 0 sur ${total}…`);
-      // Deux presses en parallèle : chaque réponse contient tout le projet à jour.
-      const press = async () => {
-        while (queue.length) {
-          const numero = queue.shift();
-          setPrinting((current) => [...current, numero]);
-          try {
-            const result = await generatePanel(id, numero, newVersion);
-            setStory(result);
-            if (result.panel?.status === "error") {
-              setError(
-                `Case ${numero} en attente : ${result.panel.erreur || "moteur de diffusion indisponible."} ` +
-                  "Le scénario est enregistré ; réimprimez la case depuis l'inspecteur.",
-              );
-            }
-          } catch (err) {
-            setError(`Case ${numero} : ${err.message} Réimprimez-la seule depuis l'inspecteur.`);
-          }
-          done += 1;
-          setPrinting((current) => current.filter((item) => item !== numero));
-          setProgress(`Impression des cases : ${done} sur ${total}…`);
-        }
-      };
-      await Promise.all([press(), press()]);
+      await follow(id, await startPrint(id, newVersion, onlyPending));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -154,11 +155,24 @@ function Studio({ user, onLogout }) {
     }
   };
 
-  const open = (opened) => {
+  const open = async (opened) => {
     setStory(opened);
     setPhase("edit");
     setBriefOpen(false);
     setTab("create");
+    // Impression lancée plus tôt et toujours en cours sur le serveur : on reprend le suivi.
+    try {
+      const data = await printStatus(opened.project_id);
+      if (data.job.active) {
+        setError(null);
+        await follow(opened.project_id, data);
+        setPrinting([]);
+        setPhase("edit");
+        setProgress("");
+      }
+    } catch {
+      // Pas de suivi possible : la planche reste affichée telle quelle.
+    }
   };
 
   const showBrief = briefOpen || !story;

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from storyworld.config import Settings
 from storyworld.domain.models import PanelDraft, StoryBrief, StoryDraft
-from storyworld.domain.validation import repair_story
+from storyworld.domain.validation import cast_from_description, repair_story
 from storyworld.providers.base import ImageProvider, TextProvider
 from storyworld.services.identity import build_identity
 from storyworld.services.image_generator import ImageGenerator
@@ -155,6 +155,8 @@ class StoryGenerator:
         mood = story.brief.mood if story.brief else ""
         image_gen = self._image_generator("panels")
         started = time.perf_counter()
+        # BD créées avant cette règle : personnages nommés dans la description inclus.
+        panel.personnages = cast_from_description(panel, [c.name for c in story.characters])
         # Sans portrait de référence, le modèle invente un personnage différent à chaque
         # case : on crée d'abord les portraits manquants, sinon la case attend.
         missing = _missing_portraits(story, panel)
@@ -163,9 +165,15 @@ class StoryGenerator:
             missing = _missing_portraits(story, panel)
         if missing:
             panel.status = "error"
+            from storyworld.providers import quota
+
+            cause = (
+                " Les moteurs d'images ont atteint leur quota (Laboratoire → État des moteurs)."
+                if quota.status() else ""
+            )
             panel.erreur = (
                 f"Portrait de référence indisponible ({', '.join(missing)}) : la case attend "
-                "pour garder les mêmes personnages. Réimprimez-la dans quelques minutes."
+                f"pour garder les mêmes personnages.{cause} Réimprimez-la plus tard."
             )
             self._log(story.project_id, "panel", "", started, "error")
             return

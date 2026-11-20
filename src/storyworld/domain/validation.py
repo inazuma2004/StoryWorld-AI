@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from storyworld.config import Settings
 from storyworld.domain.models import StoryDraft
 
@@ -94,6 +96,7 @@ def repair_story(story: StoryDraft, settings: Settings | None = None) -> StoryDr
     names = [c.name for c in story.characters if c.name]
     for numero, panel in enumerate(story.panels(), start=1):
         panel.numero = numero
+        panel.personnages = cast_from_description(panel, names)
         dialogue = _strip_speaker((panel.dialogue or "").strip(), names)
         if len(dialogue) > limit:
             dialogue = dialogue[: limit - 1].rstrip() + "…"
@@ -113,3 +116,17 @@ def _strip_speaker(dialogue: str, names: list[str]) -> str:
     if len(dialogue) >= 2 and dialogue[0] in "«\"“" and dialogue[-1] in "»\"”":
         dialogue = dialogue[1:-1].strip()
     return dialogue
+
+
+def cast_from_description(panel, names: list[str]) -> list[str]:
+    """Ajoute à la case tout personnage nommé dans sa description.
+
+    Sinon le dessin ne reçoit pas son portrait alors que la scène le montre : le
+    modèle l'invente (personnage différent) ou dédouble un autre personnage.
+    """
+    text = f"{panel.visual_en} {panel.description_visuelle}".lower()
+    cast = list(panel.personnages)
+    for name in names:
+        if name not in cast and re.search(rf"\b{re.escape(name.lower())}\b", text):
+            cast.append(name)
+    return [name for name in names if name in cast] + [n for n in cast if n not in names]

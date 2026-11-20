@@ -2016,6 +2016,11 @@ button.cell__frame:focus-visible::before {
   color: var(--ink-mute);
 }
 
+.engines__note {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
 .engines__wait {
   color: var(--ink-soft);
 }

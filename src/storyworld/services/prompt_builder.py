@@ -385,15 +385,21 @@ def build_diffusion_prompt(
     if with_reference and present:
         # Kontext suit mieux une consigne d'édition : sinon il recopie la planche
         # de référence (personnages debout sur fond uni) au lieu de mettre en scène.
+        # Sans correspondance image → personnage, FLUX.2 dessine un personnage par référence
+        # EN PLUS de ceux de la scène (deux Lina, deux perroquets) : on les désigne par numéro.
+        mapping = " ".join(
+            f"Reference image {index} shows {_short_sheet(c)}."
+            for index, c in enumerate(present, start=1)
+        )
         return (
-            f"Redraw the character(s) from the reference image(s) in a brand-new wordless comic "
-            f"panel illustration: {visual} {setting}Shot: "
-            f"{shot_en(panel.cadrage)}. Give them new poses and expressions that act "
-            f"out the scene, and replace the plain background with a detailed environment "
-            f"filling the whole frame. Each reference image shows a different individual: "
-            f"keep them separate, never merge their features, and animals keep animal "
-            f"bodies. Keep each face, hair, skin tone, outfit and colors "
-            f"identical: {'; '.join(_short_sheet(c) for c in present)}. {count}{space}"
+            f"{mapping} (If the references are combined in one picture, read them from left to "
+            f"right; any extra reference images are close-ups of these same characters.) "
+            f"Draw ONE single full-frame illustration, not a comic page: {visual} {setting}"
+            f"Shot: {shot_en(panel.cadrage)}. Give them new poses and expressions that act "
+            f"out the scene, in a detailed environment filling the whole frame. Each "
+            f"character appears exactly once; never duplicate a character, never merge two, "
+            f"and animals keep animal bodies. Keep each face, hair, skin tone, outfit and "
+            f"colors identical to its reference. {count}{space}"
             f"{DIFFUSION_STYLES.get(style, style)}, "
             f"{DIFFUSION_MOODS.get(mood, mood or scene.ambiance)}. "
             f"{palette_clause(palette)}{DIFFUSION_BANS}."

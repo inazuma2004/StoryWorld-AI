@@ -21,6 +21,12 @@ non fonctionnels, livrables) : voir [CONFORMITE.md](CONFORMITE.md).
 - Évaluation automatisée et rapport.
 - Comptes utilisateurs (15 novembre) : inscription, connexion, bibliothèque
   personnelle, migration automatique des anciennes bases.
+- Finalisation (20 novembre) : impression des cases sur le serveur (survit à la
+  fermeture de l'onglet), « Réessayer maintenant », cause des cases en attente
+  expliquée, personnages d'une case déduits de sa description, références numérotées
+  dans le prompt (fin des personnages dédoublés). Vérifié : scénario normal réel par
+  l'interface, scénario « quotas épuisés » puis « quotas revenus » (banc simulé), tous
+  les boutons (19 étapes + entraînements du Laboratoire).
 - Connecteurs gratuits multiples (20 novembre) : Groq (scénario 8 s), NVIDIA (portraits
   FLUX.1 dev, juge Nemotron VL), Pollinations (cases FLUX.2 klein avec 1 à 3 portraits),
   mémoire des quotas, état des moteurs dans le Laboratoire, `python -m storyworld.preflight`,

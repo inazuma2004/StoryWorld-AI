@@ -152,7 +152,10 @@ pleins peuvent renvoyer 503 (forte demande).
   placeholder.
 - `GET /api/v1/generate` n'existe pas : la génération est un `POST`.
 - L'interface appelle `POST /generate` avec `with_images=false`, puis
-  `/portraits` et `/panels/{n}/generate` case par case. `new_version=true`
+  `POST /projects/{id}/print` (portraits + cases dans un fil du serveur, 2 cases en
+  parallèle ; `only_pending` pour les cases en attente) et suit `GET /print` toutes les
+  2 s. L'impression continue si l'onglet est fermé ; rouvrir la BD reprend le suivi.
+  `/panels/{n}/generate` reste pour « Réimprimer cette case seule ». `new_version=true`
   contourne le cache et crée une version ; le remplissage initial n'en crée pas.
 - `validate_story` ne renvoie plus de 422 : ses problèmes sont des
   `warnings`. Une histoire générée n'est jamais perdue.
@@ -191,9 +194,16 @@ pleins peuvent renvoyer 503 (forte demande).
   recopie les portraits créés à la volée dans le projet relu sous `_SAVE_LOCK`.
 - **Seuil de ressemblance** (`panel_similarity_threshold`, 70) : le juge renvoie
   `similarity` 0-100 ; sous le seuil, réimpression. Stocké dans `panel.ressemblance`.
+- **Personnages d'une case** : `cast_from_description` ajoute tout personnage nommé dans
+  `visual_en`/description (au scénario et au moment de dessiner). Sans lui, le modèle
+  reçoit un portrait de moins que la scène n'en montre et dédouble un personnage.
+- **Prompt avec références** : chaque portrait est désigné par son numéro (« Reference
+  image 1 shows… ») et l'image demandée est « ONE single full-frame illustration » ;
+  sans cela FLUX.2 klein dédouble les personnages ou découpe l'image en mini-cases.
 - **Mémoire des quotas** (`providers/quota.py`) : un moteur qui répond « quota » est mis
   en pause (limite par minute : 2 min ; quota journalier : minuit UTC) et sauté par les
-  chaînes texte, image et juge. État exposé par `GET /api/v1/engines` (`paused`). Les
+  chaînes texte, image et juge. État exposé par `GET /api/v1/engines` (`paused`) ;
+  `POST /api/v1/engines/resume` lève les pauses (« Réessayer maintenant »). Les
   tests la remettent à zéro (fixture `_quota_vierge`).
 - **NVIDIA** : l'API d'essai de Kontext n'accepte que des images d'exemple ; FLUX.1 dev
   sert donc au texte → image seul (`references = False` : sauté si la case a des

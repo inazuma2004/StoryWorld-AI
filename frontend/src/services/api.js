@@ -157,6 +157,14 @@ export const generatePanel = (id, numero, newVersion = true) =>
     `/api/v1/projects/${id}/panels/${numero}/generate?new_version=${newVersion}`,
     json("POST"),
   );
+/** Impression sur le serveur : elle continue même si l'onglet est fermé. */
+export const startPrint = (id, newVersion = false, onlyPending = false) =>
+  request(
+    `/api/v1/projects/${id}/print`,
+    json("POST", { new_version: newVersion, only_pending: onlyPending }),
+  );
+export const printStatus = (id) => request(`/api/v1/projects/${id}/print`);
+export const resumeEngines = () => request("/api/v1/engines/resume", json("POST"));
 export const reviewProject = (id) => request(`/api/v1/projects/${id}/review`, json("POST"));
 export const loadDemo = () => request("/api/v1/demo", json("POST"));
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from pathlib import Path
 from typing import Annotated, Literal
@@ -44,6 +45,8 @@ from storyworld.services.prompt_builder import build_review_prompt
 from storyworld.services.story_generator import StoryGenerator
 from storyworld.storage import Repository, create_session_factory
 from storyworld.storage.passwords import hash_password, verify_password
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="StoryWorld AI API", version="0.1.0")
 
@@ -236,6 +239,15 @@ def engines(settings: Annotated[Settings, Depends(get_settings)]):
             "screentone_dcgan": "DCGAN de trames (64×64)",
         },
     }
+
+
+@app.post("/api/v1/engines/resume")
+def resume_engines(_user: CurrentUser):
+    """Lève les pauses de quota : à utiliser quand un quota est revenu avant l'heure prévue."""
+    from storyworld.providers import quota
+
+    quota.reset()
+    return {"paused": quota.status()}
 
 
 # ---------------------------------------------------------------------------
@@ -475,10 +487,11 @@ def generate_story(payload: GenerationIn, repo: Repo, settings: Conf):
         warnings.insert(0, {
             "code": "moteur_secours",
             "message": (
-                "Gemini indisponible : scénario écrit par Ollama (modèle local)."
+                "Moteurs de texte en ligne indisponibles (quota) : scénario écrit par "
+                "Ollama, le modèle local, plus simple. Relancez plus tard pour mieux."
                 if engine == "ollama"
-                else "Gemini et Ollama indisponibles : scénario d'exemple de secours, "
-                "sans rapport avec votre idée. Relancez plus tard."
+                else "Aucun moteur de texte disponible (quotas atteints, Ollama arrêté) : "
+                "scénario d'exemple de secours, sans rapport avec votre idée. Relancez plus tard."
             ),
             "panel_index": None,
         })
@@ -510,12 +523,23 @@ def generate_panel(
     project_id: str, numero: int, repo: Repo, settings: Conf, new_version: bool = True
 ):
     """Illustre ou régénère une seule case sans toucher au reste du projet."""
-    story = _get_story_or_404(repo, project_id)
     _check_image_quota(repo, project_id, settings)
     try:
-        panel = _generator(settings, repo).generate_panel(story, numero, new_version=new_version)
+        story, panel = _print_panel(repo, settings, project_id, numero, new_version)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=f"Case {numero} introuvable") from exc
+    result = _story_out(story, settings)
+    result["panel"] = next(
+        p for scene in result["scenes"] for p in scene["panels"] if p["numero"] == panel.numero
+    )
+    return result
+
+
+def _print_panel(repo: Repository, settings: Settings, project_id: str, numero: int,
+                 new_version: bool):
+    """Dessine une case puis l'enregistre seule dans le projet relu (KeyError si absente)."""
+    story = _get_story_or_404(repo, project_id)
+    panel = _generator(settings, repo).generate_panel(story, numero, new_version=new_version)
     # Plusieurs cases s'impriment en parallèle : on relit le projet et on ne
     # remplace que cette case, sous verrou, pour ne perdre aucune autre image.
     with _SAVE_LOCK:
@@ -530,12 +554,100 @@ def generate_panel(
             if not character.portrait_path and drawn.get(character.name):
                 character.portrait_path = drawn[character.name]
         repo.update_project(project_id, fresh, label=f"case {numero}", snapshot=new_version)
-        story = fresh
-    result = _story_out(story, settings)
-    result["panel"] = next(
-        p for scene in result["scenes"] for p in scene["panels"] if p["numero"] == panel.numero
-    )
-    return result
+    return fresh, panel
+
+
+# -- Impression en arrière-plan : elle continue si l'onglet est fermé ------------
+
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.Lock()
+
+
+def _job(project_id: str) -> dict:
+    with _JOBS_LOCK:
+        job = dict(_JOBS.get(project_id) or {"active": False, "stage": "idle"})
+        job["running"] = list(job.get("running", []))
+        return job
+
+
+def _run_print(repo: Repository, settings: Settings, project_id: str, numbers: list[int],
+               new_version: bool) -> None:
+    def update(**fields) -> None:
+        with _JOBS_LOCK:
+            _JOBS[project_id].update(fields)
+
+    try:
+        _check_image_quota(repo, project_id, settings)
+        story = _get_story_or_404(repo, project_id)
+        _generator(settings, repo).generate_portraits(story)
+        with _SAVE_LOCK:
+            fresh = _get_story_or_404(repo, project_id)
+            portraits = {c.name: c.portrait_path for c in story.characters}
+            for character in fresh.characters:
+                character.portrait_path = character.portrait_path or portraits.get(character.name)
+            repo.update_project(project_id, fresh, label="portraits", snapshot=False)
+        update(stage="panels")
+        queue = list(numbers)
+
+        def press() -> None:
+            while True:
+                with _JOBS_LOCK:
+                    if not queue:
+                        return
+                    numero = queue.pop(0)
+                    _JOBS[project_id]["running"].append(numero)
+                try:
+                    _print_panel(repo, settings, project_id, numero, new_version)
+                except Exception as exc:  # noqa: BLE001 — une case ratée n'arrête pas les autres
+                    logger.warning("Case %s non imprimée : %s", numero, exc)
+                with _JOBS_LOCK:
+                    _JOBS[project_id]["running"].remove(numero)
+                    _JOBS[project_id]["done"] += 1
+
+        workers = [threading.Thread(target=press, daemon=True) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join()
+    except Exception as exc:  # noqa: BLE001 — l'erreur est rapportée à l'interface
+        update(error=getattr(exc, "detail", None) or str(exc))
+    finally:
+        update(active=False, stage="done")
+
+
+class PrintIn(BaseModel):
+    new_version: bool = False
+    only_pending: bool = False
+
+
+@app.post("/api/v1/projects/{project_id}/print")
+def start_print(project_id: str, repo: Repo, settings: Conf, payload: PrintIn | None = None):
+    """Lance portraits + cases sur le serveur ; l'interface suit avec GET /print."""
+    payload = payload or PrintIn()
+    story = _get_story_or_404(repo, project_id)
+    numbers = [
+        p.numero for p in story.panels()
+        if not payload.only_pending or p.status == "error" or not p.image_path
+    ]
+    with _JOBS_LOCK:
+        if not (_JOBS.get(project_id) or {}).get("active"):
+            _JOBS[project_id] = {
+                "active": True, "stage": "portraits", "total": len(numbers), "done": 0,
+                "running": [], "error": None,
+            }
+            threading.Thread(
+                target=_run_print,
+                args=(repo, settings, project_id, numbers, payload.new_version),
+                daemon=True,
+            ).start()
+    return {"job": _job(project_id), "story": _story_out(story, settings)}
+
+
+@app.get("/api/v1/projects/{project_id}/print")
+def print_status(project_id: str, repo: Repo, settings: Conf):
+    """Progression de l'impression et état à jour de la planche."""
+    story = _get_story_or_404(repo, project_id)
+    return {"job": _job(project_id), "story": _story_out(story, settings)}
 
 
 @app.post("/api/v1/projects/{project_id}/review", response_model=Review)
