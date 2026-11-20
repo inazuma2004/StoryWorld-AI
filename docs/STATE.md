@@ -21,6 +21,9 @@ non fonctionnels, livrables) : voir [CONFORMITE.md](CONFORMITE.md).
 - Évaluation automatisée et rapport.
 - Comptes utilisateurs (15 novembre) : inscription, connexion, bibliothèque
   personnelle, migration automatique des anciennes bases.
+- Limites levées (20 novembre) : juge qui compte les personnages et détecte les fusions,
+  note 1-4 bloquante, juge ∥ DINOv2 et 3 cases en parallèle (BD de 4 cases ≈ 2 min 30
+  au lieu de 3 à 6 min), solde Pollinations dans `preflight` (lien d'autorisation fourni).
 - Finalisation (20 novembre) : impression des cases sur le serveur (survit à la
   fermeture de l'onglet), « Réessayer maintenant », cause des cases en attente
   expliquée, personnages d'une case déduits de sa description, références numérotées

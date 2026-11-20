@@ -43,10 +43,15 @@ Check strictly:
    (same species, face, hair, skin, outfit, colors), from 0 to 100. Give the LOWEST value.
    100 if no character is expected.
 6. score: overall quality 1-10 (9-10 publishable, 7-8 good, 5-6 visible defect, 1-4 unusable).
+7. counts: how many times EACH expected character is visible (count carefully: two girls
+   or two parrots = 2), plus "extra" for unexpected additional characters.
+8. merged: true if any character shows a feature that belongs to ANOTHER character (e.g. an
+   animal wearing the boy's cap, hair or clothes, or a human with an animal's shell or skin).
 
 Answer ONLY with JSON:
 {{"score": 8, "similarity": 85, "same_characters": true, "has_text": false, "is_empty": false,
-"matches_request": true, "defects": ["short precise defect"]}}"""
+"matches_request": true, "counts": {{"Name": 1, "extra": 0}}, "merged": false,
+"defects": ["short precise defect"]}}"""
 
 PORTRAIT_PROMPT = """You are the art director of a comic book. This image is the official
 reference portrait of a character: {sheet}
@@ -189,9 +194,17 @@ def parse_verdict(raw: str) -> Verdict:
         score = max(1, min(int(data.get("score", 10)), 10))
     except (TypeError, ValueError):
         score = 10
+    # Un personnage attendu vu 2 fois, ou un personnage en trop : dédoublement.
+    counts = data.get("counts") if isinstance(data.get("counts"), dict) else {}
+    duplicated = any(
+        isinstance(n, int | float) and (n > 1 if key != "extra" else n > 0)
+        for key, n in counts.items()
+    )
     return Verdict(
         score=score,
-        same_characters=bool(data.get("same_characters", True)),
+        same_characters=(
+            bool(data.get("same_characters", True)) and not duplicated and not data.get("merged")
+        ),
         has_text=bool(data.get("has_text", False)),
         is_empty=bool(data.get("is_empty", False)),
         matches_request=bool(data.get("matches_request", True)),
@@ -221,7 +234,7 @@ def build_judge(settings) -> PanelJudge | None:
         askers.append(("nvidia", chat_asker(
             "https://integrate.api.nvidia.com/v1/chat/completions",
             settings.nvidia_api_key.get_secret_value(),
-            "nvidia/nemotron-3.5-super-vl-120b-a12b", max_tokens=2500,
+            "nvidia/nemotron-3.5-super-vl-120b-a12b", max_tokens=3500,
         )))
     if settings.groq_api_key:
         askers.append(("groq", chat_asker(

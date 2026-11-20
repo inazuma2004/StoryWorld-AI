@@ -11,6 +11,7 @@ import logging
 import random
 import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from storyworld.config import Settings
@@ -255,8 +256,11 @@ class StoryGenerator:
                     logger.warning("Réimpression demandée par le juge impossible : %s", exc)
                     break
             image = path.read_bytes()
-            verdict = review(image) if self.judge is not None else Verdict(available=False)
-            dino = identity(image) if identity else None
+            # Juge (réseau) et DINOv2 (processeur) en même temps : ~5 s gagnées par essai.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                judged_future = pool.submit(review, image) if self.judge is not None else None
+                dino = identity(image) if identity else None
+                verdict = judged_future.result() if judged_future else Verdict(available=False)
             if not verdict.available and dino is None:
                 return path, {}
             if not verdict.available:  # juge muet : la note vient du seul contrôle DINOv2
@@ -265,6 +269,7 @@ class StoryGenerator:
             # la note est plafonnée pour qu'une meilleure image l'emporte.
             ok = (
                 verdict.passes(0)
+                and verdict.score >= 5  # 1-4 = « inutilisable » (ex. personnages fusionnés)
                 and verdict.similarity >= similar
                 and (dino is None or dino >= self.settings.identity_threshold)
             )

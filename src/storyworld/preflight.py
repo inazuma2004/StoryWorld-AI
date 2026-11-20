@@ -52,9 +52,17 @@ def checks(settings: Settings) -> list[tuple[str, bool | None, str]]:
         return r.status_code == 200, f"HTTP {r.status_code}"
 
     def pollinations():
-        r = _get("https://gen.pollinations.ai/account/key", _secret(settings.pollinations_token))
+        token = _secret(settings.pollinations_token)
+        r = _get("https://gen.pollinations.ai/account/key", token)
         valid = r.status_code == 200 and r.json().get("valid")
-        return bool(valid), f"HTTP {r.status_code}, clé {'valide' if valid else 'refusée'}"
+        if not valid:
+            return False, f"HTTP {r.status_code}, clé refusée"
+        balance = _get("https://gen.pollinations.ai/account/balance", token)
+        if balance.status_code == 200:
+            return True, f"clé valide, solde : {balance.text[:80]}"
+        # Lecture du solde non autorisée : Pollinations renvoie le lien d'autorisation.
+        link = next((w for w in balance.text.split('"') if w.startswith("https://enter.")), "")
+        return True, f"clé valide ; solde illisible (autoriser « usage » : {link or 'enter.pollinations.ai'})"
 
     def cloudflare():
         r = httpx.post(

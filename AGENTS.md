@@ -194,6 +194,11 @@ pleins peuvent renvoyer 503 (forte demande).
   recopie les portraits créés à la volée dans le projet relu sous `_SAVE_LOCK`.
 - **Seuil de ressemblance** (`panel_similarity_threshold`, 70) : le juge renvoie
   `similarity` 0-100 ; sous le seuil, réimpression. Stocké dans `panel.ressemblance`.
+- **Juge** : compte chaque personnage (`counts` : 2 = dédoublé, `extra` > 0 = intrus) et
+  signale la fusion (`merged` : tortue avec la casquette du garçon). Une note 1-4 est
+  bloquante comme un personnage faux (2 relances, puis la case attend) ; 5-6 n'a droit
+  qu'à 1 relance. Juge et DINOv2 tournent en parallèle ; l'impression traite 3 cases à
+  la fois. Groq Qwen n'est pas juge principal : ~5 300 tokens par case pour 8 000/min.
 - **Personnages d'une case** : `cast_from_description` ajoute tout personnage nommé dans
   `visual_en`/description (au scénario et au moment de dessiner). Sans lui, le modèle
   reçoit un portrait de moins que la scène n'en montre et dédouble un personnage.

@@ -604,7 +604,7 @@ def _run_print(repo: Repository, settings: Settings, project_id: str, numbers: l
                     _JOBS[project_id]["running"].remove(numero)
                     _JOBS[project_id]["done"] += 1
 
-        workers = [threading.Thread(target=press, daemon=True) for _ in range(2)]
+        workers = [threading.Thread(target=press, daemon=True) for _ in range(3)]
         for worker in workers:
             worker.start()
         for worker in workers:

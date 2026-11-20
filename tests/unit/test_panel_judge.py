@@ -213,3 +213,21 @@ def test_portrait_imparfait_garde_comme_reference(tmp_path):
     generator.generate_portraits(story)
 
     assert all(c.portrait_path for c in story.characters)
+
+
+def test_comptage_detecte_un_personnage_dedouble():
+    assert not parse_verdict('{"score": 9, "counts": {"Lina": 2, "Pico": 1, "extra": 0}}').same_characters
+    assert not parse_verdict('{"score": 9, "counts": {"Lina": 1, "extra": 1}}').same_characters
+    assert parse_verdict('{"score": 9, "counts": {"Lina": 1, "Pico": 1, "extra": 0}}').same_characters
+
+
+def test_note_inutilisable_jamais_acceptee(tmp_path):
+    judge = _ScriptedJudge([Verdict(score=3), Verdict(score=2), Verdict(score=4)])
+    generator, _ = _generator(tmp_path, judge)
+    story = _story(generator)
+
+    panel = generator.generate_panel(story, 1, new_version=False)
+
+    assert panel.status == "error"  # personnages fusionnés notés 2-4 : la case attend
+    # Personnages fusionnés (tortue avec la casquette du garçon) : non conforme.
+    assert not parse_verdict('{"score": 6, "merged": true}').same_characters
