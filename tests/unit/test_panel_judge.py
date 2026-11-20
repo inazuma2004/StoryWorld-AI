@@ -61,6 +61,7 @@ def test_case_avec_faux_texte_reimprimee_puis_acceptee(tmp_path):
 
 
 def test_toutes_les_tentatives_ratees_garde_la_meilleure(tmp_path):
+    # Personnages conformes, mise en scène faible : une seule relance, meilleure gardée.
     judge = _ScriptedJudge([Verdict(score=3), Verdict(score=6), Verdict(score=5)])
     generator, provider = _generator(tmp_path, judge, retries=2)
     story = _story(generator)
@@ -68,7 +69,7 @@ def test_toutes_les_tentatives_ratees_garde_la_meilleure(tmp_path):
 
     panel = generator.generate_panel(story, 1, new_version=False)
 
-    assert provider.call_count - before == 3
+    assert provider.call_count - before == 2
     assert panel.status == "generated" and panel.note_ia == 6
 
 
@@ -177,7 +178,7 @@ def test_dinov2_sous_le_seuil_reimprime(tmp_path):
 
     generator.generate_panel(story, panel.numero, new_version=False)
 
-    assert provider.call_count - before == 2  # 0,41 < 0,64 : réimprimée ; 0,78 acceptée
+    assert provider.call_count - before == 2  # 0,41 < 0,55 : réimprimée ; 0,78 acceptée
     assert panel.identite == 0.78
 
 

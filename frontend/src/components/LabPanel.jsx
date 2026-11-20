@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getLabStatus, mediaUrl, trainLabModel } from "../services/api";
+import EngineStatus from "./EngineStatus";
 
 const DEMO_OPTIONS = {
   epochs: 1,
@@ -84,6 +85,13 @@ export default function LabPanel() {
         trame. Plus bas, les mêmes architectures entraînées sur Fashion-MNIST
         servent de banc d'essai pédagogique.
       </p>
+
+      <h3 className="lab__section">État des moteurs</h3>
+      <p className="room__lede">
+        Chaque tâche a sa chaîne de fournisseurs gratuits : si l'un atteint son quota, il est
+        mis en pause et le suivant prend le relais.
+      </p>
+      <EngineStatus />
 
       <h3 className="lab__section">Dans la chaîne de génération</h3>
       <div className="lab__grid">

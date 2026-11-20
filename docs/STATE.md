@@ -21,6 +21,12 @@ non fonctionnels, livrables) : voir [CONFORMITE.md](CONFORMITE.md).
 - Évaluation automatisée et rapport.
 - Comptes utilisateurs (15 novembre) : inscription, connexion, bibliothèque
   personnelle, migration automatique des anciennes bases.
+- Connecteurs gratuits multiples (20 novembre) : Groq (scénario 8 s), NVIDIA (portraits
+  FLUX.1 dev, juge Nemotron VL), Pollinations (cases FLUX.2 klein avec 1 à 3 portraits),
+  mémoire des quotas, état des moteurs dans le Laboratoire, `python -m storyworld.preflight`,
+  bouton « Réimprimer les cases en attente ». Testés en réel : BD de 4 cases, 2
+  personnages identiques dans chaque case. Non retenus : NVIDIA Kontext (images
+  d'exemple seulement), ModelScope (401, compte Alibaba Cloud à lier).
 - Robustesse de la cohérence (20 novembre) : DINOv2 en second contrôle (AUC 0,878,
   seuil 0,64), case refusée si aucun essai ne passe, plus de repli sans référence sur
   Hugging Face, portraits garantis avant chaque case.

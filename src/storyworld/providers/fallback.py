@@ -11,6 +11,7 @@ import inspect
 import logging
 from typing import Any
 
+from storyworld.providers import quota
 from storyworld.providers.base import ImageProvider, ProviderError, TextProvider
 
 logger = logging.getLogger(__name__)
@@ -31,10 +32,14 @@ class FallbackTextProvider:
     def generate_json(self, prompt: str, schema: Any, *, timeout: float = 60.0) -> dict:
         errors = []
         for name, provider in self.providers:
+            if quota.is_paused(name):
+                errors.append(f"{name} : en pause (quota)")
+                continue
             try:
                 result = provider.generate_json(prompt, schema, timeout=timeout)
             except Exception as exc:  # noqa: BLE001 — on passe au moteur suivant
                 logger.warning("Moteur texte %s indisponible : %s", name, exc)
+                quota.penalize(name, exc)
                 errors.append(f"{name} : {exc}")
                 continue
             self.last_engine = name
@@ -62,6 +67,11 @@ class FallbackImageProvider:
     ) -> bytes:
         errors = []
         for name, provider in self.providers:
+            if quota.is_paused(name):
+                errors.append(f"{name} : en pause (quota)")
+                continue
+            if reference and getattr(provider, "references", True) is False:
+                continue  # moteur texte → image seul : il ne doit pas dessiner sans les portraits
             text = (
                 diffusion_prompt
                 if diffusion_prompt and getattr(provider, "prompt_format", "") == "diffusion"
@@ -74,6 +84,7 @@ class FallbackImageProvider:
                 image = provider.generate(text, **kwargs)
             except Exception as exc:  # noqa: BLE001 — on passe au moteur suivant
                 logger.warning("Moteur d'images %s indisponible : %s", name, exc)
+                quota.penalize(name, exc)
                 errors.append(f"{name} : {exc}")
                 continue
             self.last_engine = name

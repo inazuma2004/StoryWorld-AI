@@ -125,7 +125,7 @@ function CaseTab({ panels, selectedIndex, busy, editPanel, actions, onClose }) {
       )}
       {panel.identite != null && (
         <p className="inspector__meta">
-          Similarité DINOv2 : <strong>{panel.identite.toFixed(2)}</strong> (seuil 0,64)
+          Similarité DINOv2 : <strong>{panel.identite.toFixed(2)}</strong> (plancher 0,55)
         </p>
       )}
       {panel.moteur === "gemini-svg" && (
@@ -200,6 +200,10 @@ function CaseTab({ panels, selectedIndex, busy, editPanel, actions, onClose }) {
 }
 
 function PlancheTab({ draft, busy, edit, actions }) {
+  // Cases refusées ou bloquées par un quota : réimprimables seules, sans toucher aux autres.
+  const pending = draft.scenes
+    .flatMap((scene) => scene.panels)
+    .filter((panel) => panel.status === "error" || !panel.image_url).length;
   const text = (field, label, rows = 2) => (
     <label className="field" key={field}>
       <span className="field__label">{label}</span>
@@ -264,6 +268,16 @@ function PlancheTab({ draft, busy, edit, actions }) {
               </select>
             </label>
           </div>
+          {pending > 0 && (
+            <button
+              type="button"
+              className="btn btn--primary btn--block"
+              onClick={actions.reprintPending}
+              disabled={busy}
+            >
+              <Icon name="redo" /> Réimprimer les {pending} case{pending > 1 ? "s" : ""} en attente
+            </button>
+          )}
           <button type="button" className="btn btn--ghost btn--block" onClick={actions.restyle} disabled={busy}>
             <Icon name="redo" /> Réimprimer toutes les cases (texte conservé)
           </button>

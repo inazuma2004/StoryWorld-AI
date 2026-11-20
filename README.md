@@ -26,6 +26,19 @@ dessinée en SVG : elle attend et se réimprime d'un clic (qualité constante).
 puis double contrôle de chaque case (juge de vision ≥ 70 % et similarité DINOv2 ≥ 0,64).
 Au premier lancement, DINOv2 (~85 Mo) est téléchargé une fois via `torch.hub`.
 
+**Connecteurs gratuits, un par tâche** (chaîne de relais, moteur épuisé mis en pause) :
+
+| Tâche | Chaîne |
+|---|---|
+| Scénario | Groq gpt-oss-120b → Cloudflare → Gemini → Ollama → secours |
+| Portraits | NVIDIA FLUX.1 dev → Pollinations → Cloudflare → Hugging Face |
+| Cases (portraits en entrée) | Pollinations FLUX.2 klein → Cloudflare klein → Hugging Face Kontext |
+| Juge de vision | NVIDIA Nemotron VL → Groq Qwen → Cloudflare Mistral → Gemini |
+| Ressemblance | DINOv2 (local) |
+
+Avant une démonstration : `python -m storyworld.preflight` vérifie chaque moteur sans
+consommer de quota d'images. L'état des moteurs est aussi affiché dans le Laboratoire.
+
 **Comptes** : chaque utilisateur crée un compte (email + mot de passe haché en
 scrypt) et ne voit que ses BD. Le premier compte créé récupère les BD existantes.
 
@@ -154,6 +167,9 @@ providers `mock`.
 | `STORYWORLD_FLUX_KONTEXT_STEPS` | étapes de débruitage de Kontext | `16` |
 | `STORYWORLD_CLOUDFLARE_ACCOUNT_ID` | compte Cloudflare (FLUX.1 schnell + FLUX.2 klein, 10 000 neurons/jour gratuits) | vide |
 | `STORYWORLD_CLOUDFLARE_API_TOKEN` | jeton API Cloudflare, permission « Workers AI » | vide |
+| `STORYWORLD_GROQ_API_KEY` | Groq (gratuit) : scénario gpt-oss-120b, juge Qwen | vide |
+| `STORYWORLD_NVIDIA_API_KEY` | NVIDIA NIM (essai gratuit) : portraits FLUX.1 dev, juge Nemotron VL | vide |
+| `STORYWORLD_POLLINATIONS_TOKEN` | Pollinations (clé `sk_`) : cases FLUX.2 klein avec portraits | vide |
 | `STORYWORLD_FLUX_KONTEXT_GUIDANCE` | guidage de Kontext | `2.5` |
 | `STORYWORLD_POLLINATIONS_TOKEN` | token optionnel Pollinations | vide |
 | `STORYWORLD_OLLAMA_BASE_URL` | URL Ollama | `http://localhost:11434` |

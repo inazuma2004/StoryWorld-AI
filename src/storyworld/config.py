@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     cloudflare_api_token: SecretStr | None = None
     cloudflare_text_model: str = "@cf/openai/gpt-oss-120b"
     pollinations_token: SecretStr | None = None
+    nvidia_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    modelscope_api_key: SecretStr | None = None
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:1b"
     ollama_timeout: float = 180.0
@@ -52,9 +55,10 @@ class Settings(BaseSettings):
     panel_judge_threshold: int = 7
     # Seuil de ressemblance (0-100) entre chaque personnage d'une case et son portrait.
     panel_similarity_threshold: int = 70
-    # Second contrôle : similarité DINOv2 personnage/portrait (seuil calibré, AUC 0,878).
+    # Second contrôle : similarité DINOv2 personnage/portrait (AUC 0,878). Plancher 0,55 :
+    # 96 % des bonnes cases acceptées (0,64 en refusait 1 sur 5 à deux personnages).
     identity_check: bool = True
-    identity_threshold: float = 0.64
+    identity_threshold: float = 0.55
 
     @model_validator(mode="after")
     def _check_provider_credentials(self) -> "Settings":

@@ -205,21 +205,31 @@ def health():
 @app.get("/api/v1/engines")
 def engines(settings: Annotated[Settings, Depends(get_settings)]):
     """Moteurs configurés, dans l'ordre de la chaîne de secours."""
+    from storyworld.providers import quota
+
     gemini = bool(settings.gemini_api_key)
     cloudflare = bool(settings.cloudflare_account_id and settings.cloudflare_api_token)
+    groq, nvidia = bool(settings.groq_api_key), bool(settings.nvidia_api_key)
+    pollinations = bool(settings.pollinations_token)
     text = {
-        "auto": (["cloudflare (gpt-oss-120b)"] if cloudflare else [])
+        "auto": (["groq"] if groq else []) + (["cloudflare"] if cloudflare else [])
         + (["gemini"] if gemini else []) + ["ollama", "secours"],
     }.get(settings.text_provider, [settings.text_provider])
     image = {
-        "auto": (["FLUX (Cloudflare)"] if cloudflare else [])
-        + ["FLUX (Hugging Face)"],
-        "flux": ["FLUX (Hugging Face)"],
-        "cloudflare": ["FLUX (Cloudflare)"],
+        "auto": (["nvidia"] if nvidia else []) + (["pollinations"] if pollinations else [])
+        + (["cloudflare"] if cloudflare else []) + ["flux"],
     }.get(settings.image_provider, [settings.image_provider])
+    judge = (
+        [f"juge-{n}" for n, on in (("nvidia", nvidia), ("groq", groq),
+                                   ("cloudflare", cloudflare), ("gemini", gemini)) if on]
+        if settings.panel_judge else []
+    )
     return {
         "text": text,
         "image": image,
+        "judge": judge,
+        "identity": "DINOv2 ViT-S/14 (local)" if settings.identity_check else None,
+        "paused": quota.status(),
         "hf_token": bool(settings.hf_token),
         "generative": {
             "palette_vae": "VAE de palettes (espace latent 2D)",

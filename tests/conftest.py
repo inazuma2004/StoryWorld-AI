@@ -49,3 +49,13 @@ def _no_quota_wait(monkeypatch):
     from storyworld.providers import rate_limit
 
     monkeypatch.setattr(rate_limit.time, "sleep", lambda _seconds: None)
+
+
+@pytest.fixture(autouse=True)
+def _quota_vierge():
+    """Chaque test démarre sans moteur en pause (mémoire des quotas partagée)."""
+    from storyworld.providers import quota
+
+    quota.reset()
+    yield
+    quota.reset()

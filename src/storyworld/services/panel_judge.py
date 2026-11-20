@@ -18,6 +18,7 @@ from typing import Any
 
 from PIL import Image
 
+from storyworld.providers import quota
 from storyworld.providers.rate_limit import available, call_with_quota
 
 logger = logging.getLogger(__name__)
@@ -101,10 +102,13 @@ class PanelJudge:
 
     def _ask(self, prompt: str, images: list[bytes]) -> Verdict:
         for name, ask in self.askers:
+            if quota.is_paused(f"juge-{name}"):
+                continue
             try:
                 verdict = parse_verdict(ask(prompt, images))
             except Exception as exc:  # noqa: BLE001 — juge suivant, puis image acceptée
                 logger.warning("Juge %s indisponible : %s", name, exc)
+                quota.penalize(f"juge-{name}", exc)
                 continue
             if verdict.available:
                 return verdict
@@ -112,11 +116,16 @@ class PanelJudge:
 
 
 def cloudflare_asker(account_id: str, api_token: str, model: str, client=None):
-    """Juge vision Workers AI (API compatible OpenAI, images en JPEG ≤ 512 px)."""
+    """Juge vision Workers AI (images en JPEG ≤ 512 px)."""
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions"
+    return chat_asker(url, api_token, model, client=client)
+
+
+def chat_asker(url: str, api_token: str, model: str, max_tokens: int = 300, client=None):
+    """Juge vision sur toute API compatible OpenAI (NVIDIA, Groq, Cloudflare)."""
     import httpx
 
-    http = client or httpx.Client(timeout=45)
-    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions"
+    http = client or httpx.Client(timeout=60)
 
     def ask(prompt: str, images: list[bytes]) -> str:
         content = [{"type": "text", "text": prompt}]
@@ -125,7 +134,7 @@ def cloudflare_asker(account_id: str, api_token: str, model: str, client=None):
             url,
             headers={"Authorization": f"Bearer {api_token}"},
             json={"model": model, "messages": [{"role": "user", "content": content}],
-                  "max_tokens": 300, "temperature": 0.1},
+                  "max_tokens": max_tokens, "temperature": 0.1},
         )
         response.raise_for_status()
         return response.json()["choices"][0]["message"]["content"] or ""
@@ -206,6 +215,19 @@ def build_judge(settings) -> PanelJudge | None:
     if not settings.panel_judge or settings.image_provider == "mock":
         return None
     askers = []
+    # NVIDIA Nemotron VL (raisonne : ~15 s, gros budget de tokens), puis Groq Qwen (rapide,
+    # mais 8 000 tokens/min), Cloudflare, Gemini.
+    if settings.nvidia_api_key:
+        askers.append(("nvidia", chat_asker(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            settings.nvidia_api_key.get_secret_value(),
+            "nvidia/nemotron-3.5-super-vl-120b-a12b", max_tokens=2500,
+        )))
+    if settings.groq_api_key:
+        askers.append(("groq", chat_asker(
+            "https://api.groq.com/openai/v1/chat/completions",
+            settings.groq_api_key.get_secret_value(), "qwen/qwen3.8-27b", max_tokens=600,
+        )))
     if settings.cloudflare_account_id and settings.cloudflare_api_token:
         askers.append(("cloudflare", cloudflare_asker(
             settings.cloudflare_account_id,

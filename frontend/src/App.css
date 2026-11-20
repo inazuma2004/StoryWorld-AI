@@ -1965,6 +1965,67 @@ button.cell__frame:focus-visible::before {
   }
 }
 
+.engines {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+}
+
+.engines__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
+  gap: 8px 14px;
+  align-items: start;
+}
+
+.engines__label {
+  font-weight: 800;
+  font-size: 0.88rem;
+}
+
+.engines__chain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: engine;
+}
+
+.engines__chain li {
+  counter-increment: engine;
+  padding: 3px 9px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-size: 0.82rem;
+}
+
+.engines__chain li::before {
+  content: counter(engine) ". ";
+  font-weight: 800;
+}
+
+.engines__chain li.is-paused {
+  border-style: dashed;
+  color: var(--ink-mute);
+}
+
+.engines__wait {
+  color: var(--ink-soft);
+}
+
+@media (max-width: 560px) {
+  .engines__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .lab__section {
   margin: 8px 0 -4px;
   font-family: var(--display);

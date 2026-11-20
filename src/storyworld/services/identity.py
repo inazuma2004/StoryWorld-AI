@@ -2,9 +2,9 @@
 
 Le personnage est détouré sur son portrait (fond uni), puis comparé à des fenêtres
 glissantes de la case ; la ressemblance d'un personnage est la meilleure similarité
-cosinus, celle de la case la plus faible des personnages présents. Seuil calibré
-sur 46 paires « même personnage » / 192 paires « autre BD » : AUC 0,878, seuil 0,64
-(voir docs/EVALUATION.md §4 bis).
+cosinus, celle de la case la plus faible des personnages présents. Calibré sur 46
+paires « même personnage » / 192 paires « autre BD » : AUC 0,878 ; plancher 0,55
+(96 % des bonnes cases acceptées, 59 % des mauvaises rejetées ; voir EVALUATION.md).
 """
 
 from __future__ import annotations

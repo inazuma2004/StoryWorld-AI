@@ -11,7 +11,15 @@ def build_text_provider(settings) -> TextProvider:  # type: ignore[valid-type]
         from storyworld.providers.mock import MockTextProvider
 
         chain: list = []
-        # Cloudflare d'abord : ~40 s stables, là où Gemini gratuit varie de 10 s à 150 s (503).
+        # Groq d'abord (secondes), puis Cloudflare (~40 s) ; Gemini gratuit varie de 10 à 150 s.
+        if settings.groq_api_key:
+            from storyworld.providers.cloudflare_text import ChatTextProvider
+
+            chain.append(("groq", ChatTextProvider(
+                "https://api.groq.com/openai/v1/chat/completions",
+                settings.groq_api_key.get_secret_value(), "openai/gpt-oss-120b",
+                max_tokens=4500, name="Groq",
+            )))
         if settings.cloudflare_account_id and settings.cloudflare_api_token:
             from storyworld.providers.cloudflare_text import CloudflareTextProvider
 
@@ -108,6 +116,18 @@ def build_image_provider(settings) -> ImageProvider:  # type: ignore[valid-type]
         from storyworld.providers.fallback import FallbackImageProvider
 
         chain: list = []
+        # NVIDIA : portraits et cases sans personnage (il refuse les portraits de référence).
+        if settings.nvidia_api_key:
+            from storyworld.providers.nvidia_flux import NvidiaFluxImageProvider
+
+            chain.append(("nvidia", NvidiaFluxImageProvider(settings.nvidia_api_key.get_secret_value())))
+        # Pollinations : cases avec les portraits en référence (FLUX.2 klein).
+        if settings.pollinations_token:
+            from storyworld.providers.pollinations_flux import PollinationsFluxImageProvider
+
+            chain.append(("pollinations", PollinationsFluxImageProvider(
+                settings.pollinations_token.get_secret_value()
+            )))
         if settings.cloudflare_account_id and settings.cloudflare_api_token:
             chain.append(("cloudflare", _cloudflare(settings)))
         # Pas de secours SVG : qualité trop faible. Sans quota FLUX, la case attend

@@ -126,12 +126,12 @@ tests/
 
 | Type | Valeur `Settings` | Notes |
 |---|---|---|
-| Texte | `auto` | **voie recommandée** : Cloudflare gpt-oss-120b (si configuré) → Gemini → Ollama → scénario de secours |
+| Texte | `auto` | **voie recommandée** : Groq gpt-oss-120b → Cloudflare → Gemini → Ollama → scénario de secours (chaque moteur si configuré) |
 | Texte | `mock` | déterministe, hors ligne, pour tests/démo |
 | Texte | `gemini` | `response_schema` Pydantic + chaîne de fallback |
 | Texte | `ollama` | instance locale, sortie structurée |
 | Image | `mock` | aplats Pillow, hors ligne |
-| Image | `auto` | **voie recommandée** : FLUX Cloudflare (si configuré) → FLUX Spaces HF ; sans quota, la case attend (pas de SVG) |
+| Image | `auto` | **voie recommandée** : NVIDIA FLUX.1 dev (texte → image seul) → Pollinations FLUX.2 klein (portraits en entrée) → Cloudflare → FLUX Spaces HF ; sans quota, la case attend |
 | Image | `flux` | FLUX.1 schnell (portraits) et Kontext (cases, portrait en entrée), Spaces HF |
 | Image | `cloudflare` | FLUX.1 schnell + FLUX.2 klein (jusqu'à 4 portraits de référence < 512 px), Workers AI |
 | Image | `gemini-svg` | SVG généré puis PNG ; retiré de `auto` (qualité insuffisante) |
@@ -191,8 +191,20 @@ pleins peuvent renvoyer 503 (forte demande).
   recopie les portraits créés à la volée dans le projet relu sous `_SAVE_LOCK`.
 - **Seuil de ressemblance** (`panel_similarity_threshold`, 70) : le juge renvoie
   `similarity` 0-100 ; sous le seuil, réimpression. Stocké dans `panel.ressemblance`.
+- **Mémoire des quotas** (`providers/quota.py`) : un moteur qui répond « quota » est mis
+  en pause (limite par minute : 2 min ; quota journalier : minuit UTC) et sauté par les
+  chaînes texte, image et juge. État exposé par `GET /api/v1/engines` (`paused`). Les
+  tests la remettent à zéro (fixture `_quota_vierge`).
+- **NVIDIA** : l'API d'essai de Kontext n'accepte que des images d'exemple ; FLUX.1 dev
+  sert donc au texte → image seul (`references = False` : sauté si la case a des
+  portraits). Pas de champ `seed` (422).
+- **Pollinations** (`pollinations_flux.py`) : portraits envoyés sur media.pollinations.ai
+  (cache par empreinte), modèle `klein`, plusieurs références séparées par des virgules.
+  Kontext pro n'accepte qu'une référence.
+- **Groq** : 8 000 tokens/min ; `max_tokens` du scénario limité à 4 500.
 - **DINOv2** (`services/identity.py`) : second contrôle d'identité, similarité cosinus
-  personnage détouré / fenêtres de la case, seuil 0,64 (AUC 0,878). Chargé par
+  personnage détouré / fenêtres de la case, plancher 0,55 (AUC 0,878 ; 0,64 refusait
+  1 bonne case sur 5 à deux personnages). Chargé par
   `torch.hub` au premier usage (~85 Mo, Internet une fois, puis cache). Jamais chargé en
   mode mock. ~5 s par contrôle sur CPU.
 - **Image jamais acceptée si elle échoue** au juge ou à DINOv2 après 3 essais

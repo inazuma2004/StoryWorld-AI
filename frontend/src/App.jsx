@@ -74,7 +74,7 @@ function Studio({ user, onLogout }) {
   const busy = ["scenario", "portraits", "illustrations"].includes(phase);
 
   /** Imprime les cases une par une : chacune apparaît dès qu'elle est prête. */
-  const illustrate = async (current, newVersion = false) => {
+  const illustrate = async (current, newVersion = false, onlyPending = false) => {
     const id = current.project_id;
     setError(null);
     try {
@@ -83,7 +83,10 @@ function Studio({ user, onLogout }) {
       let latest = await generatePortraits(id);
       setStory(latest);
       setPhase("illustrations");
-      const queue = latest.scenes.flatMap((scene) => scene.panels.map((p) => p.numero));
+      const queue = latest.scenes
+        .flatMap((scene) => scene.panels)
+        .filter((p) => !onlyPending || p.status === "error" || !p.image_url)
+        .map((p) => p.numero);
       const total = queue.length;
       let done = 0;
       setProgress(`Impression des cases : 0 sur ${total}…`);

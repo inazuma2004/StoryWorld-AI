@@ -268,6 +268,8 @@ class StoryGenerator:
                 best = (score, path, verdict.similarity, dino, ok)
             if ok and verdict.passes(self.settings.panel_judge_threshold):
                 break
+            if ok and attempt >= 1:
+                break  # personnages conformes : une seule relance pour un défaut de mise en scène
         info = {
             "critic_scores": scores, "judge_defects": defects, "ressemblance": best[2],
             "identite": best[3], "dinov2": dinos,

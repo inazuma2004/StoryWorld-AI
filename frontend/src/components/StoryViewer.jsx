@@ -130,6 +130,10 @@ export default function StoryViewer({
       run("Impression en cours…", async () => {
         await onIllustrate(dirty ? await persist() : story);
       }),
+    reprintPending: () =>
+      run("Réimpression des cases en attente…", async () => {
+        await onIllustrate(dirty ? await persist() : story, true, true);
+      }),
     review: () =>
       run("L'assistant relit la planche…", async () => setReview(await reviewProject(id))),
     decide: (suggestion, accepted) => {

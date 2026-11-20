@@ -123,7 +123,9 @@ Résumé (détails et tableaux dans [EVALUATION.md](EVALUATION.md)) :
 
 | Poste | Coût |
 |---|---|
-| Texte (scénario) | Cloudflare Workers AI, gpt-oss-120b : ≈ 200 neurons par scénario (≈ 35 s). Gemini gratuit en relais (et pour la relecture). |
+| Texte (scénario) | Groq, gpt-oss-120b : gratuit, 1 000 requêtes/jour, ≈ 8 s par scénario. Relais : Cloudflare (≈ 200 neurons), Gemini, Ollama local. |
+| Portraits | NVIDIA NIM, FLUX.1 dev : essai gratuit (≈ 40 requêtes/min), ≈ 5 s. |
+| Cases | Pollinations, FLUX.2 klein avec les portraits en entrée : ≈ 0,005 pollen par image, ≈ 11 s. Relais : Cloudflare klein, Hugging Face Kontext. |
 | Juge visuel | Cloudflare mistral-small-3.1 : ≈ 30 neurons par image (3 à 10 s) ; Gemini en relais. Une BD de 4 cases ≈ 1 000 neurons au total, soit ≈ 10 BD par jour avec les 10 000 neurons gratuits. |
 | Limitation | Cache disque par hash du prompt, `max_images_per_project = 60` (HTTP 429 au-delà), modèles « flash-lite ». |
 | Quota gratuit | 15 requêtes par minute et 500 par jour sur `gemini-3.5-flash-lite` : environ 25 à 35 requêtes par BD avec l'auto-critique, soit une quinzaine de BD par jour. Régulateur intégré pour ne jamais dépasser la limite par minute. |
