@@ -123,6 +123,11 @@ function CaseTab({ panels, selectedIndex, busy, editPanel, actions, onClose }) {
           dessous, la case est réimprimée)
         </p>
       )}
+      {panel.identite != null && (
+        <p className="inspector__meta">
+          Similarité DINOv2 : <strong>{panel.identite.toFixed(2)}</strong> (seuil 0,64)
+        </p>
+      )}
       {panel.moteur === "gemini-svg" && (
         <p className="inspector__meta">
           Case dessinée par le moteur de secours (quota de diffusion épuisé à ce moment-là).

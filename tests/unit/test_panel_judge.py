@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from PIL import Image
+
 from storyworld.config import Settings
 from storyworld.domain.models import StoryBrief
 from storyworld.providers.mock import MockImageProvider, MockTextProvider
@@ -158,3 +160,55 @@ def test_portrait_impossible_la_case_attend(tmp_path):
 
     assert panel.status == "error" and "Portrait de référence" in panel.erreur
     assert not panel.image_path
+
+
+def test_dinov2_sous_le_seuil_reimprime(tmp_path):
+    values = iter([0.41, 0.78])
+    settings = Settings(_env_file=None, text_provider="mock", image_provider="mock", data_dir=tmp_path)
+    repo = Repository(create_session_factory(tmp_path / "db.sqlite"))
+    provider = MockImageProvider()
+    generator = StoryGenerator(
+        MockTextProvider(), provider, repo, settings,
+        judge=_ScriptedJudge([]), identity=lambda image, refs: next(values),
+    )
+    story = _story(generator)
+    panel = next(p for p in story.panels() if p.personnages)
+    before = provider.call_count
+
+    generator.generate_panel(story, panel.numero, new_version=False)
+
+    assert provider.call_count - before == 2  # 0,41 < 0,64 : réimprimée ; 0,78 acceptée
+    assert panel.identite == 0.78
+
+
+def test_dinov2_jamais_charge_en_mode_mock():
+    from storyworld.services.identity import build_identity, windows
+
+    assert build_identity(Settings(_env_file=None, image_provider="mock")) is None
+    assert len(windows(Image.new("RGB", (1024, 1024)))) >= 30
+
+
+def test_personnage_toujours_different_la_case_attend(tmp_path):
+    judge = _ScriptedJudge([Verdict(score=9, similarity=30)] * 3)
+    generator, _ = _generator(tmp_path, judge)
+    story = _story(generator)
+    panel = next(p for p in story.panels() if p.personnages)
+
+    generator.generate_panel(story, panel.numero, new_version=False)
+
+    assert panel.status == "error" and "ressemblance" in panel.erreur
+    assert panel.ressemblance == 30  # la mesure reste visible pour comprendre le refus
+
+
+def test_portrait_imparfait_garde_comme_reference(tmp_path):
+    class TextPortraitJudge(_ScriptedJudge):
+        def review_portrait(self, image, sheet):
+            return Verdict(score=6, has_text=True)
+
+    generator, _ = _generator(tmp_path, TextPortraitJudge([]))
+    story = generator.generate(StoryBrief(idea="un robot jardinier", genre="aventure",
+                                          style="manga", audience="enfant", language="fr",
+                                          panel_count=4), with_images=False)
+    generator.generate_portraits(story)
+
+    assert all(c.portrait_path for c in story.characters)

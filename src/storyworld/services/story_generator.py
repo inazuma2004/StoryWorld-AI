@@ -17,8 +17,9 @@ from storyworld.config import Settings
 from storyworld.domain.models import PanelDraft, StoryBrief, StoryDraft
 from storyworld.domain.validation import repair_story
 from storyworld.providers.base import ImageProvider, TextProvider
+from storyworld.services.identity import build_identity
 from storyworld.services.image_generator import ImageGenerator
-from storyworld.services.panel_judge import build_judge
+from storyworld.services.panel_judge import Verdict, build_judge
 from storyworld.services.prompt_builder import build_story_prompt, build_story_revision_prompt
 from storyworld.storage import Repository
 
@@ -39,12 +40,14 @@ class StoryGenerator:
         repository: Repository,
         settings: Settings,
         judge=None,
+        identity=None,
     ):
         self.text_provider = text_provider
         self.image_provider = image_provider
         self.repository = repository
         self.settings = settings
         self.judge = judge if judge is not None else build_judge(settings)
+        self.identity = identity if identity is not None else build_identity(settings)
 
     # -- Scénario -------------------------------------------------------------
 
@@ -123,6 +126,10 @@ class StoryGenerator:
                 )
                 character.portrait_path = str(path)
                 state = "ok"
+            except RejectedImage as exc:
+                # Un portrait imparfait reste une référence valable : mieux vaut lui
+                # que pas de portrait du tout (toute la BD attendrait).
+                character.portrait_path, scores, state = str(exc.best), exc.info, "ok"
             except Exception as exc:  # noqa: BLE001 — un portrait manquant ne bloque pas l'histoire
                 logger.warning("Portrait impossible pour %s : %s", character.name, exc)
                 state, scores = "error", {}
@@ -186,14 +193,25 @@ class StoryGenerator:
                     attempt=attempt,
                 ),
                 lambda image: self.judge.review_panel(image, refs, request, cast),
+                identity=(lambda image: self.identity(image, reference)) if self.identity else None,
             )
             panel.image_path = str(path)
             panel.status = "generated"
             panel.erreur = ""
             panel.ressemblance = judged.get("ressemblance")
+            panel.identite = judged.get("identite")
             if image_gen.last_engine:
                 panel.moteur = image_gen.last_engine
             state = "ok"
+        except RejectedImage as exc:
+            judged = exc.info
+            panel.ressemblance, panel.identite = judged["ressemblance"], judged["identite"]
+            panel.status = "error"
+            panel.erreur = (
+                "Image refusée par le contrôle de ressemblance (personnage différent ou "
+                "défaut visible) : la case attend. Réimprimez-la pour un nouvel essai."
+            )
+            state = "rejected"
         except Exception as exc:  # noqa: BLE001 — statut passé à "error" en cas d'échec générateur
             panel.status = "error"
             panel.erreur = _panel_error(exc)
@@ -210,16 +228,16 @@ class StoryGenerator:
             params={**params, **image_gen.last_meta},
         )
 
-    def _best_of(self, draw, review) -> tuple[Path, dict]:
+    def _best_of(self, draw, review, identity=None) -> tuple[Path, dict]:
         """Dessine, fait juger, réimprime sous le seuil ; garde la meilleure image.
 
         Sans juge, une seule image. Si un nouvel essai échoue (quota), on garde la
         meilleure image déjà obtenue plutôt que de perdre la case.
         """
         path = draw(0)
-        if self.judge is None:
+        if self.judge is None and identity is None:
             return path, {}
-        best, scores, defects = None, [], []
+        best, scores, defects, dinos = None, [], [], []
         similar = self.settings.panel_similarity_threshold
         for attempt in range(1 + max(0, self.settings.panel_judge_retries)):
             if attempt:
@@ -228,22 +246,37 @@ class StoryGenerator:
                 except Exception as exc:  # noqa: BLE001 — garder la meilleure image obtenue
                     logger.warning("Réimpression demandée par le juge impossible : %s", exc)
                     break
-            verdict = review(path.read_bytes())
-            if not verdict.available:
+            image = path.read_bytes()
+            verdict = review(image) if self.judge is not None else Verdict(available=False)
+            dino = identity(image) if identity else None
+            if not verdict.available and dino is None:
                 return path, {}
+            if not verdict.available:  # juge muet : la note vient du seul contrôle DINOv2
+                verdict = Verdict(score=8)
             # Défaut bloquant (texte, image vide, personnage faux ou trop peu ressemblant) :
             # la note est plafonnée pour qu'une meilleure image l'emporte.
-            ok = verdict.passes(0) and verdict.similarity >= similar
+            ok = (
+                verdict.passes(0)
+                and verdict.similarity >= similar
+                and (dino is None or dino >= self.settings.identity_threshold)
+            )
             score = verdict.score if ok else min(verdict.score, 4)
             scores.append(score)
             defects.append(verdict.defects)
-            if best is None or score > best[0]:
-                best = (score, path, verdict.similarity)
+            dinos.append(dino)
+            if best is None or score > best[0] or (ok and not best[4]):
+                best = (score, path, verdict.similarity, dino, ok)
             if ok and verdict.passes(self.settings.panel_judge_threshold):
                 break
-        return best[1], {
+        info = {
             "critic_scores": scores, "judge_defects": defects, "ressemblance": best[2],
+            "identite": best[3], "dinov2": dinos,
         }
+        if not best[4]:
+            # Aucun essai n'a passé les contrôles : mieux vaut une case qui attend
+            # qu'un personnage différent ou une image avec du faux texte.
+            raise RejectedImage(info, best[1])
+        return best[1], info
 
     def _critic_scores(self) -> dict:
         """Notes de l'auto-critique du dernier dessin (provider gemini-svg)."""
@@ -297,6 +330,15 @@ def apply_generative_style(story: StoryDraft, brief: StoryBrief) -> None:
             story.palette_z, story.palette = palette_for(brief.mood, seed)
         except Exception as exc:  # noqa: BLE001 — la palette est un bonus de style
             logger.warning("Palette VAE indisponible : %s", exc)
+
+
+class RejectedImage(Exception):
+    """Toutes les images essayées ont échoué au juge ou au seuil de ressemblance."""
+
+    def __init__(self, info: dict, best: Path):
+        super().__init__("images rejetées par le contrôle qualité")
+        self.info = info
+        self.best = best  # meilleure image obtenue, utilisable comme portrait de référence
 
 
 def _missing_portraits(story: StoryDraft, panel: PanelDraft) -> list[str]:

@@ -77,14 +77,12 @@ def test_avec_reference_utilise_kontext_image_vers_image():
     assert provider.last_meta["model"] == "FLUX.1-Kontext-dev"
 
 
-def test_kontext_epuise_bascule_sur_schnell():
+def test_kontext_epuise_pas_de_repli_sans_reference():
     calls: list = []
     provider = FluxSpaceImageProvider(client=_client(calls, kontext_error=True))
 
-    provider.generate("same girl running", reference=[_png()])
-
-    assert provider.last_meta["model"] == "FLUX.1-schnell"
-    assert "quota" in provider.last_meta["kontext_error"]
+    with pytest.raises(ProviderError, match="quota"):
+        provider.generate("same girl running", reference=[_png()])
 
 
 def test_parse_result_url_erreur_du_space():

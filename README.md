@@ -22,6 +22,10 @@ Ollama puis à un scénario de secours, et les images passent par FLUX (Cloudfla
 configuré, puis Spaces Hugging Face). Sans quota FLUX, une case n'est pas
 dessinée en SVG : elle attend et se réimprime d'un clic (qualité constante).
 
+**Mêmes personnages dans toutes les cases** : portraits de référence obligatoires,
+puis double contrôle de chaque case (juge de vision ≥ 70 % et similarité DINOv2 ≥ 0,64).
+Au premier lancement, DINOv2 (~85 Mo) est téléchargé une fois via `torch.hub`.
+
 **Comptes** : chaque utilisateur crée un compte (email + mot de passe haché en
 scrypt) et ne voit que ses BD. Le premier compte créé récupère les BD existantes.
 

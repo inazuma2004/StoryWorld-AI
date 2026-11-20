@@ -75,12 +75,9 @@ class FluxSpaceImageProvider:
         refs = [reference] if isinstance(reference, bytes) else list(reference or [])
         seed = int(seed or 0)
         if refs:
-            try:
-                return self._kontext(prompt, refs, seed)
-            except ProviderError as exc:
-                # Quota Kontext épuisé ou Space indisponible : texte → image seul,
-                # la fiche du personnage dans le prompt garde une cohérence partielle.
-                self.last_meta = {"kontext_error": str(exc)[:200]}
+            # Pas de repli sur schnell : sans les portraits, il dessinerait un autre
+            # personnage. L'erreur remonte et la case attend.
+            return self._kontext(prompt, refs, seed)
         return self._schnell(prompt, size, seed)
 
     # -- Modèles ----------------------------------------------------------------

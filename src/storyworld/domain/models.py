@@ -63,6 +63,8 @@ class PanelDraft(BaseModel):
     erreur: str = ""
     # Ressemblance des personnages à leur portrait de référence (0-100), mesurée par le juge.
     ressemblance: int | None = None
+    # Similarité DINOv2 (cosinus) entre les personnages de la case et leurs portraits.
+    identite: float | None = None
 
 
 class SceneDraft(BaseModel):

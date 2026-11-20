@@ -21,6 +21,9 @@ non fonctionnels, livrables) : voir [CONFORMITE.md](CONFORMITE.md).
 - Évaluation automatisée et rapport.
 - Comptes utilisateurs (15 novembre) : inscription, connexion, bibliothèque
   personnelle, migration automatique des anciennes bases.
+- Robustesse de la cohérence (20 novembre) : DINOv2 en second contrôle (AUC 0,878,
+  seuil 0,64), case refusée si aucun essai ne passe, plus de repli sans référence sur
+  Hugging Face, portraits garantis avant chaque case.
 - Connecteurs spécialisés (19 novembre) : texte Cloudflare gpt-oss-120b (~35 s, Gemini
   gratuit saturé à 10-150 s), juge visuel Cloudflare mistral-small-3.1 avec réimpression
   automatique, gros plans de visage en référence, portraits sans étiquette, dialogues

@@ -191,6 +191,14 @@ pleins peuvent renvoyer 503 (forte demande).
   recopie les portraits créés à la volée dans le projet relu sous `_SAVE_LOCK`.
 - **Seuil de ressemblance** (`panel_similarity_threshold`, 70) : le juge renvoie
   `similarity` 0-100 ; sous le seuil, réimpression. Stocké dans `panel.ressemblance`.
+- **DINOv2** (`services/identity.py`) : second contrôle d'identité, similarité cosinus
+  personnage détouré / fenêtres de la case, seuil 0,64 (AUC 0,878). Chargé par
+  `torch.hub` au premier usage (~85 Mo, Internet une fois, puis cache). Jamais chargé en
+  mode mock. ~5 s par contrôle sur CPU.
+- **Image jamais acceptée si elle échoue** au juge ou à DINOv2 après 3 essais
+  (`RejectedImage`) : la case attend. Exception : un portrait imparfait est gardé.
+- **`flux_space`** : avec des portraits, plus de repli sur schnell (il ne voit pas les
+  références) ; l'erreur remonte et la case attend.
 - **Références FLUX.2 klein** : avec 1 ou 2 personnages, un gros plan du visage
   (`head_crop`) est joint à chaque portrait en pied (4 références au plus).
 - **Portraits** : jamais « model sheet » ni le nom dans le prompt (FLUX écrit des

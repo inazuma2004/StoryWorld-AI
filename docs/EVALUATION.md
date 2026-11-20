@@ -235,9 +235,21 @@ personnages et 22 cases réelles : 46 paires « même personnage », 192 paires 
 | ConvNeXt (stage 4) + couleurs | 0,622 | 78 % / 48 % |
 
 Un réseau entraîné sur des photos (ImageNet) capte surtout le style de dessin, commun
-à toutes les BD, et pas l'identité du personnage : séparation insuffisante. Un modèle
-d'embeddings auto-supervisé (DINOv2) serait le candidat suivant ; le juge de vision,
-qui raisonne sur le visage, la tenue et les couleurs, a été retenu.
+à toutes les BD, et pas l'identité du personnage : séparation insuffisante.
+
+**DINOv2 (ViT-S/14, Meta, auto-supervisé), retenu comme second contrôle.** Même
+protocole, mêmes paires :
+
+| Modèle | AUC | Seuil calibré | Bonnes cases acceptées | Mauvaises rejetées |
+|---|---|---|---|---|
+| ConvNeXt-Tiny (ImageNet) | 0,713 | 0,53 | 80 % | 57 % |
+| **DINOv2 ViT-S/14** | **0,878** | **0,64** | **89 %** | **77 %** |
+
+Sur une BD réelle : case redessinée avec les portraits 0,83 à 0,86 ; case dessinée
+sans portrait (quota épuisé) 0,61, rejetée. Limite : un personnage de même espèce et de
+même couleur (un autre chat roux) peut dépasser le seuil ; c'est pourquoi une case doit
+passer **les deux** contrôles (juge de vision ≥ 70 % et DINOv2 ≥ 0,64). Si aucun des 3
+essais ne passe, la case n'est pas acceptée : elle attend une réimpression.
 
 ## 5. Limites observées
 
