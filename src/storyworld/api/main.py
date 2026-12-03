@@ -154,7 +154,9 @@ def serve_generative_media(name: str):
 def serve_lab_media(
     file_path: str, settings: Annotated[Settings, Depends(get_settings)]
 ) -> FileResponse:
-    return _serve_file(settings.data_dir / "lab", file_path)
+    # « demo/ » (démo courte) vit toujours dans data/lab ; le reste suit _lab_dir.
+    root = settings.data_dir / "lab" if file_path.startswith("demo/") else _lab_dir(settings)
+    return _serve_file(root, file_path)
 
 
 # ---------------------------------------------------------------------------
@@ -843,8 +845,20 @@ def _diffusion_samples(repo: Repository, media_root: Path, limit: int = 2) -> li
     return [_to_url(str(path), media_root) for path in found[:limit]]
 
 
+# Entraînement de référence (15 epochs) versionné : affiché sur une installation neuve.
+REFERENCE_LAB = Path(__file__).resolve().parents[3] / "docs" / "evaluation"
+
+
+def _lab_dir(settings: Settings) -> Path:
+    """Résultats du Laboratoire : ceux de cette machine, sinon ceux de référence du dépôt."""
+    local = settings.data_dir / "lab"
+    if (local / "vae_history.json").exists() or not REFERENCE_LAB.exists():
+        return local
+    return REFERENCE_LAB
+
+
 def _lab_samples(settings: Settings, repo: Repository) -> dict:
-    lab_dir = settings.data_dir / "lab"
+    lab_dir = _lab_dir(settings)
     vae_samples = {
         "reconstructions": "/lab-media/vae_reconstructions.png",
         "interpolation": "/lab-media/vae_interpolation.png",

@@ -17,7 +17,9 @@ def test_lab_status(client):
     data = response.json()
     assert "vae" in data
     assert "dcgan" in data
-    assert data["vae"]["available"] is False
+    # Installation neuve : l'entraînement de référence du dépôt (docs/evaluation) est affiché.
+    assert data["vae"]["available"] is True
+    assert client.get(data["vae"]["samples"]["interpolation"]).status_code == 200
 
 
 def test_lab_train_vae_avec_donnees_synthetiques(client, monkeypatch):
