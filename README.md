@@ -91,6 +91,14 @@ tests/                   unitaires, intégration, API
 
 ## Installation
 
+Prérequis : **Python 3.13**, **Node.js 20 ou plus**, Git, et Internet au premier
+lancement (DINOv2, ~85 Mo, est téléchargé une seule fois).
+
+**Clés API** : elles ne sont jamais sur GitHub. Recevez le fichier `.env` de l'équipe
+par un canal privé et placez-le à la racine du projet (à la place de la copie de
+`.env.example` ci-dessous). Sans clés, l'application fonctionne mais en moteurs de
+secours. Vérification : `python -m storyworld.preflight`.
+
 ```powershell
 python -m venv --system-site-packages .venv
 .\.venv\Scripts\Activate.ps1
